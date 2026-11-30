@@ -109,16 +109,16 @@ Abfahrten, Verspätungen, Gleise und Auslastung kommen ohne Anmeldung von transp
 
 Ohne Key zeigt die Tafel eine **Beispiel-Reihung** (gelb angeschrieben mit «Beispiel-Reihung · kein API-Key»), damit man sieht, wie es aussieht. Die Spalte «Sektor» bleibt dann leer. Mit Key kommen die echten Wagen, Sektoren und Symbole.
 
-Die Tafel zeigt unten die Wagenreihung der nächsten 3 Züge (wechselt alle 15 Sekunden), mit Sektoren A–G, Wagennummern, 1. Klasse (weiss mit gelbem Streifen), 2. Klasse (blau) und Symbolen für Velo, Rollstuhl, Kinderwagen, Familie, Business und Restaurant. Bei «Meine Verbindung» steht die Reihung bei jedem Zug.
+Die Wagenreihung erscheint, wenn man eine Abfahrt antippt/anklickt (schliesst nach 15 Sekunden von selbst), und bei «Meine Verbindung» für den ersten Zug: Sektoren, Wagennummern, 1. Klasse (weiss mit gelbem Streifen), 2. Klasse (blau) und Symbole für Velo, Rollstuhl, Kinderwagen, Familie, Business und Restaurant.
 
 ## Einstellungen (`config.json`)
 
 - `station`: Bahnhof der Tafel (Standard `Winterthur`)
 - `title`: Überschrift
-- `ticker`: Lauftext unten (leer lassen = kein Lauftext)
+- `layout`: `"list"` (eine Liste, Standard), `"columns"` (zwei Spalten, doppelt so viele Abfahrten) oder `"pages"` (eine Liste, blättert alle 10 s auf die nächste Seite). Zum Ausprobieren ohne config: `http://localhost:8080/?layout=columns` bzw. `?layout=pages`
+- `page_seconds`: Sekunden pro Seite bei `"pages"` (Standard 10)
+- `glance_seconds`: wie lange Detail und «Meine Verbindung» stehen bleiben (Standard 15)
 - `stoerung`: eigener Text für das rote Störungsband oben, z.B. `"Störung: Fahrleitungsreparatur zwischen Winterthur und Frauenfeld."` (leer = Band nur bei Zugausfällen)
-- `formation_panel`: `false` blendet die Wagenreihung unten auf der Tafel aus
-- `show_seconds`: wie lange «Meine Verbindung» angezeigt wird (Standard 120)
 - `rows`: Anzahl Zeilen (0 = automatisch passend zum Bildschirm)
 - `cards`: Badges/Karten mit Name und Strecke
 
