@@ -16,3 +16,6 @@ cards.json
 .DS_Store
 Thumbs.db
 *.log
+
+# API-Key für Zugformation (bleibt nur lokal)
+formation_key.txt

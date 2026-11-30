@@ -61,12 +61,27 @@ def fetch_json(url, headers=None, ttl=20):
 EVU_BY_OPERATOR = {"SBB": "SBBP", "THURBO": "THURBO", "SOB": "SOB", "BLS": "BLSP", "TPF": "TPF", "ZB": "ZB", "RHB": "RhB"}
 
 
-def formation(train, date, stop, operator):
-    key = (cfg().get("formation_api_key") or "").strip()
+def formation_key():
+    """API-Key aus formation_key.txt (nicht im Git) oder aus config.json."""
+    try:
+        with open(os.path.join(BASE, "formation_key.txt"), encoding="utf-8") as f:
+            k = f.read().strip()
+            if k:
+                return k
+    except OSError:
+        pass
+    return (cfg().get("formation_api_key") or "").strip()
+
+
+def formation(train, date, stop, operator, category=""):
+    train = (train or "").lstrip("0")
+    key = formation_key()
     if DEMO:
-        return demo_formation(train, stop)
+        return example_formation(category, train, stop, "Demo-Modus")
     if not key:
-        return {"error": "Kein API-Key für Zugformation in config.json"}
+        return example_formation(category, train, stop, "kein API-Key (siehe ANLEITUNG)")
+    if not train:
+        return example_formation(category, train, stop, "Zugnummer unbekannt")
     evus = []
     first = EVU_BY_OPERATOR.get((operator or "").upper())
     if first:
@@ -93,13 +108,37 @@ def formation(train, date, stop, operator):
                 pick = st
                 break
         sched = pick.get("scheduledStop") or {}
+        short = (pick.get("formationShort") or {}).get("formationShortString")
+        if not short:
+            continue
         return {
             "evu": evu,
             "stop": (sched.get("stopPoint") or {}).get("name"),
             "track": sched.get("track"),
-            "short": (pick.get("formationShort") or {}).get("formationShortString"),
+            "short": short,
+            "example": False,
         }
-    return {"error": last_err or "Keine Formation gefunden"}
+    return example_formation(category, train, stop, "keine Daten (" + (last_err or "Zug nicht gefunden") + ")")
+
+
+# Beispiel-Formationen (gleiches Format wie die echte API), falls kein Key / keine Daten.
+# Typen: 1/2 = Klasse, 12 = gemischt, WR = Restaurant, FA = Familienwagen, LK = Lok.
+# Attribute nach #: BHP = Rollstuhl, VH = Velohaken, KW = Kinderwagen, BZ = Business, FZ = Familienzone, NF = Niederflur
+EXAMPLE_FORMATIONS = {
+    "IC": "@A,[(LK,1#BZ:1,1:2,@B,WR:3,2#BHP;NF:4,@C,2#KW:5,FA#FZ:6,@D,2#VH:7,2:8,@E,2#VH;VR:9)]",
+    "EC": "@A,[(1:1,1:2,@B,12#BHP:3,WR:4,@C,2#VH:5,2#KW:6,@D,2:7,2#VH:8)]",
+    "IR": "@B,[(2#VH:11,2:12,@C,2#BHP;NF:13,2#KW:14,@D,12:15,1:16,LK)]",
+    "RE": "@B,[(12#NF:1,2#BHP;VH:2,@C,2#KW:3,2:4)]",
+    "S": "@B,[(12#NF:1,2#BHP;VH:2,@C,2#KW:3,2:4)],@D,[(12#NF:5,2#BHP;VH:6,@E,2#KW:7,2:8)]",
+}
+
+
+def example_formation(category, train, stop, reason):
+    cat = (category or "").upper()
+    if cat in ("ICE", "ICN", "TGV", "RJX", "RJ", "EN", "NJ"):
+        cat = "EC"
+    short = EXAMPLE_FORMATIONS.get(cat) or EXAMPLE_FORMATIONS["S" if cat.startswith("S") else "RE"]
+    return {"evu": "", "stop": stop, "track": "", "short": short, "example": True, "reason": reason}
 
 
 # ---------------------------------------------------------------- Scan / Anzeige
@@ -213,6 +252,9 @@ def set_show(show):
 
 # ---------------------------------------------------------------- Demo-Daten
 
+DEMO_STOERUNG = ("Störung: Beeinträchtigung zwischen Winterthur und Frauenfeld. Grund: Reparatur an der Fahrleitung. "
+                 "Es ist mit Verspätungen und Zugausfällen zu rechnen. (Demo-Text)")
+
 DEMO_LINES = [
     ("IC", "1", "St. Gallen", ["Wil SG", "Uzwil", "Flawil", "Gossau SG"], "5", "SBB"),
     ("S", "12", "Brugg AG", ["Effretikon", "Stettbach", "Zürich Stadelhofen"], "3", "SBB"),
@@ -243,6 +285,13 @@ def demo_board():
         t += rnd.choice([60, 120, 120, 180, 240])
         delay = rnd.choice([0, 0, 0, 0, 1, 2, 3, 5, 7])
         newpl = pl if rnd.random() > 0.08 else str(int(pl) + 1)
+        cancelled = i == 3
+        info = ""
+        if cancelled:
+            info = f"Nach {dest}: Ersatz mit dem nächsten Zug, umsteigen in Zürich HB"
+        elif newpl != pl:
+            info = f"Gleisänderung: Abfahrt heute auf Gleis {newpl}"
+        nr = str(700 + 2 * i) if cat in ("IC", "IR", "EC") else str(18000 + 100 * (int(num or 0)) + i)
         pass_list = [{"station": {"name": "Winterthur"}, "departureTimestamp": t}] + [
             {"station": {"name": n}, "arrivalTimestamp": t + 300 * (k + 1)} for k, n in enumerate(via)
         ] + [{"station": {"name": dest}, "arrivalTimestamp": t + 300 * (len(via) + 1)}]
@@ -250,8 +299,8 @@ def demo_board():
             "stop": {"departure": _iso(t), "departureTimestamp": t, "delay": delay, "platform": pl,
                      "prognosis": {"platform": newpl if newpl != pl else None,
                                    "departure": _iso(t + delay * 60) if delay else None}},
-            "name": f"{cat} {num}".strip(), "category": cat, "number": num, "operator": op, "to": dest,
-            "passList": pass_list,
+            "name": nr, "category": cat, "number": num, "operator": op, "to": dest,
+            "passList": pass_list, "cancelled": cancelled, "info": info,
         })
     return {"station": {"name": "Winterthur"}, "stationboard": out}
 
@@ -298,11 +347,6 @@ def demo_connections(frm, to, limit):
             "sections": [sec1, sec2],
         })
     return {"connections": conns}
-
-
-def demo_formation(train, stop):
-    return {"evu": "SBBP", "stop": stop, "track": "4",
-            "short": "@A,[(LK,1:11,1:12,@B,1#NF:13,WR:14,@C,2:15,2#VH;BHP:16,@D,FA:17,2:18,2#VR:19)]"}
 
 
 # ---------------------------------------------------------------- HTTP
@@ -373,7 +417,9 @@ class Handler(BaseHTTPRequestHandler):
                 c = cfg()
                 return self.send_json({"station": c.get("station"), "title": c.get("title"),
                                        "ticker": c.get("ticker", ""), "show_seconds": c.get("show_seconds", 120),
-                                       "rows": c.get("rows", 0), "quick": c.get("quick_destinations", []), "formation": bool(c.get("formation_api_key")) or DEMO,
+                                       "rows": c.get("rows", 0), "quick": c.get("quick_destinations", []), "formation_key": bool(formation_key()),
+                                       "formation_panel": c.get("formation_panel", True),
+                                       "stoerung": c.get("stoerung", "") or (DEMO_STOERUNG if DEMO else ""),
                                        "demo": DEMO, "wifi": {k: v for k, v in (c.get("hotspot") or {}).items()
                                                               if k in ("ssid", "password")} or None})
             if p == "/api/board":
@@ -403,7 +449,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(fetch_json(url, ttl=3600))
             if p == "/api/formation":
                 return self.send_json(formation(q.get("train", ""), q.get("date", ""), q.get("stop", ""),
-                                                q.get("operator", "")))
+                                                q.get("operator", ""), q.get("category", "")))
             if p == "/api/state":
                 with _lock:
                     return self.send_json(dict(_state))

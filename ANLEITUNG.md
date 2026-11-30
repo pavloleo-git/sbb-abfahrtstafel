@@ -103,15 +103,21 @@ und dann http://localhost:8080 öffnen. Ohne `--demo` kommen die echten Daten.
 
 Abfahrten, Verspätungen, Gleise und Auslastung kommen ohne Anmeldung von transport.opendata.ch. Die **Zugformation** (welcher Wagen wo, 1./2. Klasse, Speisewagen, Velo, Rollstuhl, Sektoren) kommt von opentransportdata.swiss und braucht einen kostenlosen Schlüssel:
 
-1. Auf https://api-manager.opentransportdata.swiss registrieren.
-2. Ein Abo für «Train Formation Service» lösen und den API-Key kopieren.
-3. In `config.json` bei `"formation_api_key"` einfügen. Der Server muss nicht neu gestartet werden.
+1. Auf https://api-manager.opentransportdata.swiss registrieren (gratis).
+2. Unter «APIs» das Abo für «Train Formation Service» lösen und den API-Key (Token) kopieren.
+3. Im Ordner der Tafel (neben `server.py`) eine Datei `formation_key.txt` anlegen und nur den Key hineinkopieren. Diese Datei ist im `.gitignore` und landet nie auf GitHub. (Alternativ geht auch `"formation_api_key"` in `config.json`.) Der Server muss nicht neu gestartet werden.
+
+Ohne Key zeigt die Tafel eine **Beispiel-Reihung** (gelb angeschrieben mit «Beispiel-Reihung · kein API-Key»), damit man sieht, wie es aussieht. Die Spalte «Sektor» bleibt dann leer. Mit Key kommen die echten Wagen, Sektoren und Symbole.
+
+Die Tafel zeigt unten die Wagenreihung der nächsten 3 Züge (wechselt alle 15 Sekunden), mit Sektoren A–G, Wagennummern, 1. Klasse (weiss mit gelbem Streifen), 2. Klasse (blau) und Symbolen für Velo, Rollstuhl, Kinderwagen, Familie, Business und Restaurant. Bei «Meine Verbindung» steht die Reihung bei jedem Zug.
 
 ## Einstellungen (`config.json`)
 
 - `station`: Bahnhof der Tafel (Standard `Winterthur`)
 - `title`: Überschrift
-- `ticker`: Lauftext oben (leer lassen = kein Lauftext)
+- `ticker`: Lauftext unten (leer lassen = kein Lauftext)
+- `stoerung`: eigener Text für das rote Störungsband oben, z.B. `"Störung: Fahrleitungsreparatur zwischen Winterthur und Frauenfeld."` (leer = Band nur bei Zugausfällen)
+- `formation_panel`: `false` blendet die Wagenreihung unten auf der Tafel aus
 - `show_seconds`: wie lange «Meine Verbindung» angezeigt wird (Standard 120)
 - `rows`: Anzahl Zeilen (0 = automatisch passend zum Bildschirm)
 - `cards`: Badges/Karten mit Name und Strecke

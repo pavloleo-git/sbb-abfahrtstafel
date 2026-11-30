@@ -7,69 +7,132 @@
 <script src="/static/qrcode.js"></script>
 <style>
   :root {
-    --blue: #1f2a8c;
-    --blue-dark: #141b63;
-    --line: rgba(255,255,255,.22);
+    --blue: #2d3480;
+    --blue-dark: #1b2063;
+    --line: rgba(255,255,255,.28);
     --white: #ffffff;
-    --yellow: #ffd200;
-    --red: #e3000f;
+    --via: #e4e6ff;
+    --yellow: #ffde15;
+    --red: #eb0000;
     --grey: #c9cde8;
-    --row-h: 7.2vh;
+    --head: #dcdcdc;
+    --row-h: 6.4vh;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; background: var(--blue); color: var(--white); overflow: hidden;
     font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; cursor: none; }
 
+  /* ------------ Kopfzeile mit Uhren ------------- */
+  #top { position: relative; z-index: 22; display: flex; align-items: center; gap: 1.6vw; padding: 1vh 2vw; background: var(--blue-dark); }
+  .aclock { height: 12vh; width: 12vh; flex: none; }
+  .aclock .face { fill: #fff; }
+  .aclock .tick { fill: #111; }
+  .aclock .hand { fill: #111; }
+  .aclock .sec { fill: var(--red); }
+  #top h1 { font-size: 5vh; font-weight: 700; letter-spacing: .01em; line-height: 1.05; }
+  #top .sub { font-size: 2.2vh; color: var(--grey); margin-top: .3vh; }
+  .dclock { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+  .dclock .hm { font-size: 8vh; font-weight: 700; line-height: 1; letter-spacing: .02em; }
+  .dclock .hm small { font-size: 4.4vh; color: var(--grey); font-weight: 700; }
+  .dclock .date { font-size: 2.2vh; color: var(--grey); margin-top: .4vh; }
+
+  /* ------------ Störung ------------- */
+  .stoerung { display: flex; gap: 1.4vw; align-items: flex-start; background: var(--red); padding: 1.2vh 2vw; font-size: 2.9vh; line-height: 1.25; }
+  .stoerung[hidden] { display: none; }
+  .stoerung svg { flex: none; width: 5.4vh; height: 5.4vh; }
+  .stoerung b { font-weight: 700; }
+
   /* ------------ Tafel ------------- */
-  #board { height: 100vh; display: flex; flex-direction: column; }
-  .top { display: flex; align-items: center; gap: 2vw; padding: 1.4vh 2vw; background: var(--blue-dark); }
-  .top h1 { font-size: 4.2vh; font-weight: 700; letter-spacing: .02em; }
-  .top .sub { font-size: 2.2vh; color: var(--grey); }
-  .clock { margin-left: auto; font-size: 5vh; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .clock small { font-size: 3vh; color: var(--grey); }
-  .ticker { background: var(--white); color: var(--blue-dark); font-size: 2.4vh; font-weight: 700;
-    padding: .7vh 2vw; white-space: nowrap; overflow: hidden; }
-  .ticker span { display: inline-block; padding-left: 100%; animation: tick 30s linear infinite; }
-  @keyframes tick { to { transform: translateX(-100%); } }
-  .head, .row { display: grid; grid-template-columns: 9vw 9vw 1fr 8vw 22vw; align-items: center; padding: 0 2vw; column-gap: 1vw; }
-  .head { font-size: 2.2vh; color: var(--grey); padding-top: 1vh; padding-bottom: .6vh; border-bottom: 2px solid var(--line); }
-  .head .pl, .row .pl { text-align: center; }
-  #rows { flex: 1; overflow: hidden; }
-  .row { height: var(--row-h); border-bottom: 1px solid var(--line); font-size: calc(var(--row-h) * .44); }
+  body { display: flex; flex-direction: column; }
+  #board { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .head, .row { display: grid; grid-template-columns: 6.6vw 6.8vw 1fr 4.6vw 5.4vw 15vw; align-items: center; column-gap: .9vw; padding: 0 1.4vw; }
+  .head { background: var(--head); color: var(--blue); font-size: 2.2vh; font-weight: 700; padding-top: .5vh; padding-bottom: .5vh; }
+  .head .pl, .row .pl { text-align: right; }
+  #rows { flex: 1; overflow: hidden; min-height: 0; }
+  .row { min-height: var(--row-h); border-bottom: 1px solid var(--line); font-size: calc(var(--row-h) * .5); padding-top: .4vh; padding-bottom: .4vh; }
   .row .t { font-weight: 700; font-variant-numeric: tabular-nums; }
   .row .to { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row .to b { font-weight: 700; }
-  .row .to .via { font-size: .62em; color: var(--grey); margin-left: .5em; }
-  .row .to .via i { font-style: normal; font-size: .85em; margin-right: .35em; }
-  .row .pl { font-weight: 700; }
-  .row .pl.changed { background: var(--yellow); color: var(--blue-dark); border-radius: .2em; }
-  .row .note { color: var(--yellow); font-size: .7em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .to .via { color: var(--via); margin-left: .45em; font-size: .9em; }
+  .row .to .via span { margin-left: .55em; }
+  .row .pl { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .row .pl.changed { background: var(--yellow); color: var(--blue-dark); padding: 0 .2em; }
+  .row .sek { font-weight: 700; }
+  .row .note { font-size: .78em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .note .aus { display: block; background: var(--red); padding: .05em .35em; font-size: 1.1em; }
+  .row .info { grid-column: 2 / -1; color: var(--yellow); font-size: .78em; padding-bottom: .2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row.gone { opacity: .45; }
+  .row.cxl .t, .row.cxl .to b { text-decoration: line-through; text-decoration-thickness: .08em; }
+  .row.feat { background: rgba(255,255,255,.1); box-shadow: inset .45vw 0 0 var(--white); }
 
-  .badge { display: inline-block; min-width: 3.4em; text-align: center; font-weight: 800; font-size: .72em;
-    padding: .12em .35em; border-radius: .18em; background: var(--white); color: #111; font-style: italic; letter-spacing: -.01em; }
+  .badge { display: inline-block; min-width: 3.3em; text-align: left; font-weight: 700; font-size: .86em; line-height: 1.15;
+    padding: .02em .25em; background: var(--white); color: #000; letter-spacing: -.01em; white-space: nowrap; }
   .badge.fern { background: var(--red); color: var(--white); }
-  .badge.bus { background: #5b6bd6; color: var(--white); font-style: normal; }
+  .badge.fern i { font-weight: 800; font-style: italic; letter-spacing: -.04em; }
+  .badge.bus { background: #6b78d8; color: var(--white); }
 
-  .status { position: fixed; bottom: 1vh; right: 2vw; font-size: 1.6vh; color: var(--grey); }
+  .ticker { background: var(--white); color: var(--blue-dark); font-size: 2.2vh; font-weight: 700;
+    padding: .5vh 2vw; white-space: nowrap; overflow: hidden; }
+  .ticker span { display: inline-block; padding-left: 100%; animation: tick 30s linear infinite; }
+  @keyframes tick { to { transform: translateX(-100%); } }
+  .status { position: fixed; top: .3vh; right: 1vw; font-size: 1.4vh; color: #8a90c0; z-index: 25; }
   .toast { position: fixed; left: 50%; bottom: 6vh; transform: translateX(-50%); background: var(--white); color: var(--blue-dark);
     font-size: 2.8vh; font-weight: 700; padding: 1.4vh 2.4vw; border-radius: 1vh; box-shadow: 0 1vh 4vh rgba(0,0,0,.4); display: none; z-index: 30; }
 
+  /* ------------ Zugformation (Tafel unten) ------------- */
+  .fpanel { display: grid; grid-template-columns: 24vw 1fr; gap: 1.6vw; align-items: end; padding: 1.4vh 1.4vw 1.2vh; border-top: .35vh solid var(--white); background: var(--blue); }
+  .fpanel[hidden] { display: none; }
+  .fpanel .fl { align-self: center; }
+  .fpanel .fl .line1 { display: flex; align-items: center; gap: 1vw; font-size: 4.6vh; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .fpanel .fl .dest { font-size: 5vh; font-weight: 700; line-height: 1.1; margin-top: .4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fpanel .fl .gl { font-size: 2.4vh; color: var(--grey); margin-top: .6vh; }
+  .fpanel .fl .gl b { color: var(--white); font-size: 3vh; }
+  .fpanel .fl .dots { margin-top: .8vh; display: flex; gap: .5vw; }
+  .fpanel .fl .dots i { width: 1vh; height: 1vh; border-radius: 50%; border: .2vh solid var(--white); }
+  .fpanel .fl .dots i.on { background: var(--white); }
+
+  /* Wagenreihung: Sektoren-Lineal + Wagen */
+  .wr { --car: 4.6vh; color: var(--blue-dark); }
+  .wr .strip { display: flex; align-items: flex-end; background: #eceef4; border-radius: .6vh; padding: .6vh 1vw 1vh; gap: 0; overflow: hidden; }
+  .wr .dir { align-self: flex-end; font-size: calc(var(--car) * .8); font-weight: 700; color: var(--blue); margin-right: .8vw; line-height: var(--car); }
+  .wr .sg { position: relative; display: flex; flex-direction: column; border-left: .25vh solid #6a6f9a; padding-left: .3vw; margin-left: .3vw; }
+  .wr .sg:first-of-type { margin-left: 0; }
+  .wr .sl { font-size: calc(var(--car) * .62); font-weight: 700; color: var(--blue-dark); line-height: 1.1; padding-left: .2vw; }
+  .wr .cars { display: flex; gap: .3vw; align-items: flex-end; }
+  .wr .car { display: flex; flex-direction: column; align-items: center; }
+  .wr .car.gap { margin-left: 1.1vw; }
+  .wr .cn { font-size: calc(var(--car) * .38); font-weight: 700; line-height: 1.3; min-height: 1.3em; color: var(--blue-dark); }
+  .wr .cb { position: relative; width: calc(var(--car) * 1.25); height: var(--car); background: var(--blue); color: #fff; border-radius: .5vh;
+    display: flex; align-items: center; justify-content: center; gap: .1vw; font-weight: 700; font-size: calc(var(--car) * .55); overflow: hidden; }
+  .wr .cb svg { width: 62%; height: 62%; }
+  .wr .cb.multi svg { width: 44%; height: 44%; }
+  .wr .cb.k1 { background: #fff; color: var(--blue); border: .3vh solid var(--blue); }
+  .wr .cb.k1::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 18%; background: var(--yellow); }
+  .wr .cb.loco { background: #8b8fae; border-radius: calc(var(--car) * .45) .5vh .5vh calc(var(--car) * .45); width: calc(var(--car) * 1.05); }
+  .wr .cb.loco.right { border-radius: .5vh calc(var(--car) * .45) calc(var(--car) * .45) .5vh; }
+  .wr .cb.closed { background: repeating-linear-gradient(45deg, #b9bcd0 0 .5vh, #d6d8e4 .5vh 1vh); color: #555; border: none; }
+  .wr .cb .k { position: absolute; left: .3vh; bottom: 0; font-size: calc(var(--car) * .3); line-height: 1.2; }
+  .wr .sum { margin-top: .8vh; font-size: 2vh; color: var(--grey); display: flex; flex-wrap: wrap; gap: .4vh 1.4vw; }
+  .wr .sum b { color: var(--white); }
+  .wr .sum .ex { color: var(--yellow); }
+  .wr.small { --car: 3.6vh; }
+
   /* ------------ Meine Verbindung ------------- */
-  #mine { position: fixed; inset: 0; background: var(--blue); display: none; flex-direction: column; z-index: 20; }
+  #mine { position: fixed; left: 0; right: 0; bottom: 0; top: var(--top-h, 14vh); background: var(--blue); display: none; flex-direction: column; z-index: 20; }
   #mine.on { display: flex; }
-  .mtop { display: flex; align-items: center; gap: 2vw; padding: 1.6vh 2vw; background: var(--blue-dark); }
-  .mtop h2 { font-size: 4vh; }
-  .mtop .who { font-size: 2.4vh; color: var(--grey); }
+  .mtop { display: flex; align-items: baseline; gap: 2vw; padding: 1.2vh 2vw; background: var(--head); color: var(--blue); }
+  .mtop h2 { font-size: 3.6vh; }
+  .mtop .who { font-size: 2.4vh; font-weight: 700; }
   .timer { height: .6vh; background: var(--yellow); transform-origin: left; }
-  .mbody { flex: 1; display: grid; grid-template-columns: 1.45fr 1fr; gap: 2vw; padding: 2vh 2vw; min-height: 0; }
+  .mbody { flex: 1; display: grid; grid-template-columns: 1.6fr 1fr; gap: 2vw; padding: 2vh 2vw; min-height: 0; }
   .card { background: var(--blue-dark); border-radius: 1vh; padding: 2vh 1.6vw; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
   .card h3 { font-size: 2.2vh; color: var(--grey); font-weight: 400; margin-bottom: 1.2vh; text-transform: uppercase; letter-spacing: .08em; }
-  .sum { display: flex; align-items: baseline; gap: 1.6vw; flex-wrap: wrap; margin-bottom: 1.4vh; }
-  .sum .big { font-size: 6vh; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .sum .arr { font-size: 4vh; font-weight: 700; }
-  .sum .meta { font-size: 2.3vh; color: var(--grey); }
-  .sum > .late, .sum > .ok { font-size: 2.8vh; }
+  .sum2 { display: flex; align-items: baseline; gap: 1.6vw; flex-wrap: wrap; margin-bottom: 1.4vh; }
+  .sum2 .big { font-size: 6vh; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .sum2 .arr { font-size: 4vh; font-weight: 700; }
+  .sum2 .meta { font-size: 2.3vh; color: var(--grey); }
+  .sum2 > .late, .sum2 > .ok { font-size: 2.8vh; }
   .late { color: var(--yellow); font-weight: 700; }
   .ok { color: #8ef0a8; font-weight: 700; }
   .sections { overflow: hidden; flex: 1; min-height: 0; }
@@ -77,22 +140,15 @@
   .sechead { display: flex; align-items: center; gap: 1vw; font-size: 2.6vh; margin-bottom: .8vh; flex-wrap: wrap; }
   .sechead .dir { font-weight: 700; }
   .sechead .occ { margin-left: auto; }
+  .secform { margin: .4vh 0 1.2vh 1vw; }
   .stops { list-style: none; border-left: .5vh solid var(--white); margin-left: 1vw; padding-left: 1.2vw; }
-  .stops li { font-size: 2.2vh; padding: .25vh 0; display: grid; grid-template-columns: 6.5vw 1fr auto; gap: 1vw; position: relative; }
+  .stops li { font-size: 2.2vh; padding: .25vh 0; display: grid; grid-template-columns: 8.5vw 1fr auto; gap: 1vw; position: relative; }
   .stops li::before { content: ""; position: absolute; left: calc(-1.2vw - .75vh); top: 1.1vh; width: 1vh; height: 1vh; background: var(--white); border-radius: 50%; }
   .stops li.end { font-weight: 700; font-size: 2.5vh; }
   .stops li.end::before { width: 1.6vh; height: 1.6vh; left: calc(-1.2vw - 1.05vh); top: .9vh; }
   .stops li.skip { color: var(--grey); font-style: italic; }
   .stops li.skip::before { display: none; }
   .walk { font-size: 2.2vh; color: var(--grey); margin: 0 0 1.4vh 1vw; }
-  .form { display: flex; align-items: flex-end; gap: .25vw; margin: 3vh 0 .2vh 1vw; flex-wrap: wrap; }
-  .form .car { position: relative; height: 4.2vh; min-width: 3.4vw; padding: 0 .4vw; border: .25vh solid var(--white); border-radius: .6vh;
-    display: flex; align-items: center; justify-content: center; gap: .25vw; font-size: 1.8vh; font-weight: 700; }
-  .form .car.k1 { box-shadow: inset 0 .7vh 0 var(--yellow); }
-  .form .car.loco { border-radius: 1.6vh .6vh .6vh 1.6vh; background: rgba(255,255,255,.18); min-width: 2.6vw; }
-  .form .car.closed { opacity: .35; border-style: dashed; }
-  .form .car .sector { position: absolute; top: -2.4vh; left: 0; font-size: 1.6vh; color: var(--yellow); }
-  .form .legend { font-size: 1.6vh; color: var(--grey); margin-left: 1vw; }
   .occ { display: inline-flex; gap: .2vw; align-items: center; font-size: 1.8vh; color: var(--grey); }
   .occ svg { height: 2.4vh; width: auto; }
   .later { list-style: none; overflow: hidden; }
@@ -120,26 +176,38 @@
 </style>
 </head>
 <body>
-<div id="board">
-  <div class="top">
-    <div>
-      <h1 id="title">Abfahrt</h1>
-      <div class="sub">Abfahrt · Departure · Partenza</div>
-    </div>
-    <div class="clock" id="clock">--:--</div>
+<div id="top">
+  <svg class="aclock" viewBox="0 0 200 200" aria-label="Uhr">
+    <circle class="face" cx="100" cy="100" r="98"/>
+    <g id="ticks"></g>
+    <rect id="hHand" class="hand" x="93.5" y="42" width="13" height="72"/>
+    <rect id="mHand" class="hand" x="95" y="18" width="10" height="96"/>
+    <g id="sHand"><rect class="sec" x="98.2" y="38" width="3.6" height="92"/><circle class="sec" cx="100" cy="40" r="11"/></g>
+    <circle cx="100" cy="100" r="2.5" fill="#fff" opacity=".6"/>
+  </svg>
+  <div>
+    <h1 id="title">Abfahrt</h1>
+    <div class="sub" id="sub">Abfahrt · Départ · Partenza · Departure</div>
   </div>
-  <div class="ticker" id="ticker" hidden><span id="tickerText"></span></div>
-  <div class="head"><div>Abfahrt</div><div></div><div>Nach</div><div class="pl">Gleis</div><div>Hinweis</div></div>
+  <div class="dclock"><div class="hm" id="clock">--:--</div><div class="date" id="date"></div></div>
+</div>
+
+<div id="board">
+  <div class="stoerung" id="stoerung" hidden>
+    <svg viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="5" fill="none" stroke="#fff" stroke-width="3"/>
+      <path d="M27 8 15 26h9l-4 14 13-19h-9l5-13z" fill="#fff"/></svg>
+    <div id="stoerungText"></div>
+  </div>
+  <div class="head"><div></div><div>Abfahrt</div><div>Nach</div><div class="pl">Gleis</div><div>Sektor</div><div>Hinweis</div></div>
   <div id="rows"></div>
+  <div class="fpanel" id="fpanel" hidden></div>
+  <div class="ticker" id="ticker" hidden><span id="tickerText"></span></div>
 </div>
 
 <div id="mine">
   <div class="mtop">
-    <div>
-      <h2 id="mTitle">Meine Verbindung</h2>
-      <div class="who" id="mWho"></div>
-    </div>
-    <div class="clock" id="clock2">--:--</div>
+    <h2 id="mTitle">Meine Verbindung</h2>
+    <div class="who" id="mWho"></div>
   </div>
   <div class="timer" id="timer"></div>
   <div class="mbody">
@@ -189,29 +257,54 @@ function lineOf(j) {
   const c = (j.category || "").trim();
   let n = (j.number || "").trim();
   if (!/^\d{1,3}$/.test(n)) n = "";
-  const label = c + n || (j.name || "").split(" ")[0];
-  const cls = FERN.test(c) ? "fern" : BUS.test(c) ? "bus" : "";
-  return `<span class="badge ${cls}">${esc(label)}</span>`;
+  const fern = FERN.test(c);
+  const cls = fern ? "fern" : BUS.test(c) ? "bus" : "";
+  const label = fern ? `<i>${esc(c)}</i>${n ? " " + esc(n) : ""}` : esc(c + n || (j.name || "").split(" ")[0]);
+  return `<span class="badge ${cls}">${label}</span>`;
 }
 function trainNumber(j) {
   // Zugnummer (z.B. 724) aus name/number holen
   const parts = [j.name || "", j.number || ""].join(" ").match(/\d{3,6}/g);
-  return parts ? parts[parts.length - 1] : "";
+  return parts ? String(+parts[0]) : "";
 }
-function delayText(min) { return min > 0 ? `ca. ${min} Min später` : ""; }
+function isCancelled(d) {
+  const s = d.stop || {};
+  return !!(d.cancelled || s.cancelled || (s.prognosis && (s.prognosis.cancelled || s.prognosis.status === "CANCELLED")));
+}
 function plat(stop) {
   const orig = stop.platform || "";
   const now = stop.prognosis && stop.prognosis.platform;
   return { text: (now || orig || "").replace(/!$/, ""), changed: !!(now && now !== orig) };
 }
 
-/* ---------------- Uhr ---------------- */
+/* ---------------- Uhren (analog im Bahnhofsuhr-Stil + digital) ---------------- */
+(function buildTicks() {
+  let g = "";
+  for (let i = 0; i < 60; i++) {
+    const big = i % 5 === 0;
+    g += big ? `<rect class="tick" x="95" y="6" width="10" height="28" transform="rotate(${i * 6} 100 100)"/>`
+             : `<rect class="tick" x="98.2" y="6" width="3.6" height="9" transform="rotate(${i * 6} 100 100)"/>`;
+  }
+  document.getElementById("ticks").innerHTML = g;
+})();
+function analog() {
+  const d = new Date();
+  const ms = d.getSeconds() * 1000 + d.getMilliseconds();
+  // Sekundenzeiger braucht 58.5 s für eine Runde und wartet dann oben, bis die Minute springt
+  const sec = Math.min(ms / 58500, 1) * 360;
+  const min = d.getMinutes() * 6;
+  const hr = (d.getHours() % 12) * 30 + d.getMinutes() * 0.5;
+  $("#sHand").setAttribute("transform", `rotate(${sec} 100 100)`);
+  $("#mHand").setAttribute("transform", `rotate(${min} 100 100)`);
+  $("#hHand").setAttribute("transform", `rotate(${hr} 100 100)`);
+  requestAnimationFrame(analog);
+}
 function tickClock() {
   const d = new Date();
   const t = d.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
   const s = String(d.getSeconds()).padStart(2, "0");
   $("#clock").innerHTML = `${t}<small>:${s}</small>`;
-  $("#clock2").innerHTML = `${t}<small>:${s}</small>`;
+  $("#date").textContent = d.toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   if (mineShow) {
     const left = Math.max(0, mineUntil - Date.now());
     $("#timer").style.transform = `scaleX(${left / (CFG.show_seconds * 1000)})`;
@@ -220,36 +313,47 @@ function tickClock() {
 }
 
 /* ---------------- Tafel ---------------- */
-function rowCount() {
-  if (CFG.rows > 0) return CFG.rows;
-  const h = $("#rows").clientHeight;
-  return Math.max(4, Math.floor(h / (window.innerHeight * 0.072)));
+let featIdx = 0, featList = [], lastFeatKey = "";
+function upcoming() {
+  const now = Date.now() / 1000;
+  return (boardData && boardData.stationboard || []).filter(d => {
+    const s = d.stop;
+    return (s.departureTimestamp + (s.delay || 0) * 60) > now - 30;
+  });
+}
+function rowHtml(d, feat) {
+  const s = d.stop;
+  const p = plat(s);
+  const cxl = isCancelled(d);
+  const via = (d.passList || []).slice(1, -1).map(x => x.station && x.station.name).filter(Boolean)
+    .filter(x => x !== d.to).slice(0, 4);
+  let note = "";
+  if (cxl) note = `<span class="aus">Ausfall</span>`;
+  else if (s.delay > 0) note = `ca. +${s.delay}'`;
+  let info = d.info || "";
+  if (!info && p.changed) info = `Gleisänderung: Abfahrt heute auf Gleis ${p.text}`;
+  const sek = sectorCache[formKey(d)] || "";
+  return `<div class="row${cxl ? " cxl" : ""}${feat ? " feat" : ""}">
+    <div class="ln">${lineOf(d)}</div>
+    <div class="t">${hm(s.departureTimestamp)}</div>
+    <div class="to"><b>${esc(d.to)}</b>${via.length ? `<span class="via">via${via.map(v => `<span>${esc(v)}</span>`).join("")}</span>` : ""}</div>
+    <div class="pl ${p.changed ? "changed" : ""}">${esc(p.text)}</div>
+    <div class="sek">${esc(sek)}</div>
+    <div class="note">${note}</div>
+    ${info ? `<div class="info">${esc(info)}</div>` : ""}
+  </div>`;
 }
 function renderBoard() {
   if (!boardData) return;
-  const n = rowCount();
-  document.documentElement.style.setProperty("--row-h", ($("#rows").clientHeight / n) + "px");
-  const now = Date.now() / 1000;
-  const list = (boardData.stationboard || []).filter(d => {
-    const s = d.stop;
-    return (s.departureTimestamp + (s.delay || 0) * 60) > now - 30;
-  }).slice(0, n);
-  $("#rows").innerHTML = list.map(d => {
-    const s = d.stop;
-    const p = plat(s);
-    const via = (d.passList || []).slice(1, -1).map(x => x.station && x.station.name).filter(Boolean)
-      .filter(x => x !== d.to).slice(0, 3);
-    const notes = [];
-    if (s.delay > 0) notes.push(delayText(s.delay));
-    if (p.changed) notes.push(`Gleisänderung`);
-    return `<div class="row">
-      <div class="t">${hm(s.departureTimestamp)}</div>
-      <div class="ln">${lineOf(d)}</div>
-      <div class="to"><b>${esc(d.to)}</b>${via.length ? `<span class="via"><i>via</i>${via.map(esc).join(" · ")}</span>` : ""}</div>
-      <div class="pl ${p.changed ? "changed" : ""}">${esc(p.text)}</div>
-      <div class="note">${esc(notes.join(" · "))}</div>
-    </div>`;
-  }).join("");
+  const list = upcoming();
+  const feat = featList[featIdx % (featList.length || 1)];
+  const box = $("#rows");
+  const max = CFG.rows > 0 ? CFG.rows : 30;
+  box.innerHTML = list.slice(0, max).map(d => rowHtml(d, feat && formKey(d) === formKey(feat))).join("");
+  // nur so viele Zeilen zeigen, wie ganz Platz haben
+  const rows = [...box.children];
+  const limit = box.getBoundingClientRect().bottom;
+  rows.forEach(r => { if (r.getBoundingClientRect().bottom > limit + 1) r.remove(); });
 }
 async function loadBoard() {
   try {
@@ -259,10 +363,161 @@ async function loadBoard() {
   } catch (e) {
     $("#status").textContent = "Keine Verbindung zur Fahrplan-API (" + e.message + ") – nächster Versuch läuft";
   }
+  pickFeatured();
   renderBoard();
+  updateStoerung();
+}
+function updateStoerung() {
+  let txt = CFG.stoerung || "";
+  // Ausfälle automatisch melden, wenn kein eigener Text gesetzt ist
+  const cxl = upcoming().filter(isCancelled).slice(0, 3);
+  if (!txt && cxl.length) txt = "Zugausfall: " + cxl.map(d => `${(d.category || "")}${/^\d{1,3}$/.test(d.number || "") ? d.number : ""} ${hm(d.stop.departureTimestamp)} nach ${d.to}`).join(", ") + ". Bitte Hinweise beachten.";
+  $("#stoerung").hidden = !txt;
+  const m = txt.match(/^(Störung|Zugausfall|Info|Hinweis):\s*/i);
+  $("#stoerungText").innerHTML = m ? `<b>${esc(m[1])}:</b> ${esc(txt.slice(m[0].length))}` : esc(txt);
 }
 
-/* ---------------- Auslastung & Formation ---------------- */
+/* ---------------- Zugformation (Wagenreihung) ---------------- */
+// Eigene, einfache Symbole (Strichzeichnungen)
+const ICON = {
+  velo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="16" r="3.8"/><circle cx="18.5" cy="16" r="3.8"/><path d="M5.5 16 9.5 9h6l3 7M9.5 9l3.2 7 2.8-7M8 6.5h3"/></svg>',
+  rolli: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="3.6" r="1.9" fill="currentColor" stroke="none"/><path d="M10 7v6h6l2.5 6"/><path d="M7.5 10.2a5.6 5.6 0 1 0 8 7"/><path d="M10 10h5"/></svg>',
+  kiwa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5h3l2 9h12"/><path d="M11 4a8 8 0 0 1 8.5 8H11z" fill="currentColor" stroke="none"/><circle cx="9.5" cy="19" r="2"/><circle cx="17.5" cy="19" r="2"/></svg>',
+  familie: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="12" cy="13" r="7.2" fill="currentColor"/><circle cx="9.4" cy="11.6" r="1" fill="#fff" stroke="none"/><circle cx="14.6" cy="11.6" r="1" fill="#fff" stroke="none"/><ellipse cx="12" cy="15.6" rx="2.6" ry="2" fill="#fff" stroke="none"/></svg>',
+  business: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4.5" y="5" width="15" height="10" rx="1"/><path d="M2 18.5h20"/><path d="M7.5 10h9" stroke-width="1.2"/></svg>',
+  resto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h12v4.5A5 5 0 0 1 11 18.5H9a5 5 0 0 1-5-5z"/><path d="M16 10.5h1.8a2.2 2.2 0 0 1 0 4.4H16"/><path d="M8 3.5c-1 1 1 2 0 3.5M12 3.5c-1 1 1 2 0 3.5"/><path d="M3 21h14"/></svg>',
+  bett: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6v13M3 15h18v4M8 15v-3.5h13V15"/><circle cx="6" cy="11.5" r="1.8"/></svg>',
+};
+function parseFormation(str) {
+  // Format der API (formationShortString), z.B. "@A,[(LK,1#BZ:1,1:2,@B,WR:3,2#VH;BHP:4)]"
+  // @X = ab hier Sektor X, [ ] = Zugteil, Typ:Nummer, #Attribute; Präfix "-" = geschlossen
+  const cars = [];
+  let sector = "", newPart = false;
+  for (let raw of String(str || "").split(",")) {
+    let tok = raw.trim();
+    if (tok.includes("[")) newPart = cars.length > 0;
+    tok = tok.replace(/[\[\]\(\)\{\}]/g, "").trim();
+    const m = tok.match(/^@([A-Z])(.*)$/);
+    if (m) { sector = m[1]; tok = m[2].trim(); }
+    if (!tok) continue;
+    let closed = tok.startsWith("-");
+    tok = tok.replace(/^[-><=%]+/, "");
+    let [typ, num] = tok.split(":");
+    let attrs = [];
+    if (typ.includes("#")) { const p = typ.split("#"); typ = p[0]; attrs = (p[1] || "").split(";"); }
+    if (typ === "F") continue;              // fiktives Fahrzeug (Platzhalter)
+    if (typ === "X") closed = true;         // abgestellt
+    cars.push({ typ, num: num || "", attrs, sector, closed, gap: newPart });
+    newPart = false;
+  }
+  return cars;
+}
+function carIcons(c) {
+  const a = c.attrs, t = c.typ, out = [];
+  if (a.includes("BZ")) out.push("business");
+  if (/^W/.test(t)) out.push("resto");
+  if (/^(WL|CC)$/.test(t)) out.push("bett");
+  if (t === "FA" || a.includes("FZ")) out.push("familie");
+  if (a.includes("BHP")) out.push("rolli");
+  if (a.includes("KW")) out.push("kiwa");
+  if (a.includes("VH") || a.includes("VR")) out.push("velo");
+  return [...new Set(out)];
+}
+function sectorRange(list) {
+  const u = [...new Set(list.filter(Boolean))].sort();
+  if (!u.length) return "";
+  return u.length === 1 ? u[0] : u[0] + "–" + u[u.length - 1];
+}
+function renderWagen(f, opts = {}) {
+  const cars = parseFormation(f.short);
+  if (!cars.length) return "";
+  const groups = [];
+  cars.forEach((c, i) => {
+    if (!groups.length || c.sector !== groups[groups.length - 1].sector) groups.push({ sector: c.sector, cars: [] });
+    c.locoRight = c.typ === "LK" && i === cars.length - 1;
+    groups[groups.length - 1].cars.push(c);
+  });
+  const strip = groups.map(g => `<div class="sg"><div class="sl">${esc(g.sector || "")}&nbsp;</div><div class="cars">${g.cars.map(c => {
+    const loco = /^(LK|TK)$/.test(c.typ);
+    const k1 = /1/.test(c.typ) && !/2/.test(c.typ);
+    const mixed = /1/.test(c.typ) && /2/.test(c.typ);
+    let inner = "";
+    if (!loco) {
+      const ic = carIcons(c).slice(0, 2);
+      inner = ic.length ? ic.map(n => ICON[n]).join("") : (k1 ? "1" : mixed ? "1|2" : /2/.test(c.typ) ? "2" : "");
+      if (ic.length && (k1 || mixed)) inner += `<span class="k">${k1 ? "1" : "1|2"}</span>`;
+      if (c.closed) inner = "";
+      var multi = ic.length > 1;
+    }
+    const cls = ["cb", loco ? "loco" : "", c.locoRight ? "right" : "", k1 && !c.closed ? "k1" : "", c.closed ? "closed" : "", multi ? "multi" : ""].join(" ");
+    return `<div class="car${c.gap ? " gap" : ""}"><div class="cn">${esc(loco ? "" : c.num)}</div><div class="${cls}">${inner}</div></div>`;
+  }).join("")}</div></div>`).join("");
+  const real = cars.filter(c => !/^(LK|TK)$/.test(c.typ) && !c.closed);
+  const bits = [];
+  bits.push(`Zug hält in Sektor <b>${sectorRange(cars.map(c => c.sector))}</b>`);
+  const k1 = sectorRange(real.filter(c => /1/.test(c.typ)).map(c => c.sector));
+  if (k1) bits.push(`1. Klasse <b>${k1}</b>`);
+  const v = sectorRange(real.filter(c => carIcons(c).includes("velo")).map(c => c.sector));
+  if (v) bits.push(`Velo <b>${v}</b>`);
+  const r = sectorRange(real.filter(c => carIcons(c).includes("rolli")).map(c => c.sector));
+  if (r) bits.push(`Rollstuhl <b>${r}</b>`);
+  const w = sectorRange(real.filter(c => carIcons(c).includes("resto")).map(c => c.sector));
+  if (w) bits.push(`Restaurant <b>${w}</b>`);
+  if (f.example) bits.push(`<span class="ex">Beispiel-Reihung · ${esc(f.reason || "")}</span>`);
+  return `<div class="wr${opts.small ? " small" : ""}"><div class="strip">${opts.arrow === false ? "" : '<div class="dir">←</div>'}${strip}</div><div class="sum">${bits.map(b => `<span>${b}</span>`).join("")}</div></div>`;
+}
+const formCache = {};   // key -> {t, f}
+const sectorCache = {}; // key -> "B–E" (für Spalte Sektor)
+function formKey(j) { return (j.category || "") + (j.name || "") + "|" + (j.stop ? j.stop.departureTimestamp : ""); }
+function isoDate(ts) {
+  const d = new Date(ts * 1000);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+async function getFormation(j, ts, stop) {
+  const key = (j.category || "") + "|" + trainNumber(j) + "|" + ts + "|" + stop;
+  const hit = formCache[key];
+  if (hit && Date.now() - hit.t < 120000) return hit.f;
+  const q = new URLSearchParams({ train: trainNumber(j), date: isoDate(ts), operator: j.operator || "", stop, category: j.category || "" });
+  const f = await getJSON("/api/formation?" + q);
+  formCache[key] = { t: Date.now(), f };
+  return f;
+}
+async function loadFormation(el, sec) {
+  if (!el) return;
+  try {
+    const f = await getFormation(sec.journey, sec.departure.departureTimestamp, sec.departure.station.name);
+    if (f.short) el.innerHTML = renderWagen(f, { small: true });
+  } catch (e) { /* Formation ist optional */ }
+}
+
+/* Tafel unten: Formation der nächsten Züge, wechselt alle 15 s */
+function pickFeatured() {
+  featList = upcoming().filter(d => !isCancelled(d) && !BUS.test(d.category || "")).slice(0, 3);
+}
+async function renderFeatured() {
+  const box = $("#fpanel");
+  if (CFG.formation_panel === false || !featList.length) { box.hidden = true; return; }
+  const d = featList[featIdx % featList.length];
+  const key = formKey(d);
+  let f;
+  try { f = await getFormation(d, d.stop.departureTimestamp, (boardData.station && boardData.station.name) || CFG.station || ""); }
+  catch (e) { box.hidden = true; return; }
+  const cars = parseFormation(f.short);
+  sectorCache[key] = (f.example && !CFG.demo) ? "" : sectorRange(cars.map(c => c.sector));
+  const p = plat(d.stop);
+  box.innerHTML = `<div class="fl">
+      <div class="line1">${lineOf(d)}<span>${hm(d.stop.departureTimestamp)}</span>${d.stop.delay > 0 ? `<span class="late" style="font-size:.7em">ca. +${d.stop.delay}'</span>` : ""}</div>
+      <div class="dest">${esc(d.to)}</div>
+      <div class="gl">Gleis <b>${esc(p.text)}</b>${sectorCache[key] ? ` · Sektor <b>${esc(sectorCache[key])}</b>` : ""}</div>
+      <div class="dots">${featList.map((_, i) => `<i class="${i === featIdx % featList.length ? "on" : ""}"></i>`).join("")}</div>
+    </div>
+    <div>${renderWagen(f)}</div>`;
+  box.hidden = false;
+  if (key !== lastFeatKey) { lastFeatKey = key; renderBoard(); }
+}
+function nextFeatured() { featIdx = (featIdx + 1) % Math.max(1, featList.length); renderFeatured().then(renderBoard); }
+
+/* ---------------- Auslastung ---------------- */
 const PERSON = '<svg viewBox="0 0 10 20"><circle cx="5" cy="4" r="3.2" fill="currentColor"/><path d="M1 20V11a4 4 0 0 1 8 0v9z" fill="currentColor"/></svg>';
 function occ(level, label) {
   if (!level) return "";
@@ -271,56 +526,6 @@ function occ(level, label) {
   let icons = "";
   for (let i = 1; i <= 3; i++) icons += `<span style="color:${i <= level ? col : "rgba(255,255,255,.25)"}">${PERSON}</span>`;
   return `<span class="occ">${label ? esc(label) + " " : ""}${icons} ${txt}</span>`;
-}
-function parseFormation(str) {
-  // z.B. "@A,[(LK,1:11,1:12,@B,1#NF:13,WR:14,@C,2:15,2#VH;BHP:16)]"
-  const cars = [];
-  let sector = "";
-  const clean = String(str || "").replace(/[\[\]\(\)\{\}]/g, "");
-  for (let tok of clean.split(",")) {
-    tok = tok.trim();
-    if (!tok) continue;
-    const m = tok.match(/^@([A-Z])(.*)$/);
-    if (m) { sector = m[1]; tok = m[2].trim(); if (!tok) continue; }
-    let closed = /^[-]/.test(tok);
-    tok = tok.replace(/^[-><=%]+/, "");
-    let [typ, num] = tok.split(":");
-    let attrs = [];
-    if (typ.includes("#")) { const p = typ.split("#"); typ = p[0]; attrs = (p[1] || "").split(";"); }
-    if (typ === "X") closed = true;
-    cars.push({ typ, num: num || "", attrs, sector, closed });
-    sector = "";
-  }
-  return cars;
-}
-function renderFormation(short) {
-  const cars = parseFormation(short);
-  if (!cars.length) return "";
-  const html = cars.map(c => {
-    const loco = /^(LK|TK|F)$/.test(c.typ);
-    const first = /1/.test(c.typ);
-    let icon = "";
-    if (/W/.test(c.typ)) icon += "☕";
-    if (/FA/.test(c.typ)) icon += "👪";
-    if (c.attrs.includes("VH") || c.attrs.includes("BHP")) icon += "♿";
-    if (c.attrs.includes("VR") || c.attrs.includes("VO")) icon += "🚲";
-    const label = loco ? "" : (/[12]/.test(c.typ) ? c.typ.replace(/[^12]/g, "").split("").join("/") : "") ;
-    return `<div class="car ${loco ? "loco" : ""} ${first ? "k1" : ""} ${c.closed ? "closed" : ""}">
-      ${c.sector ? `<span class="sector">${c.sector}</span>` : ""}${esc(label)}${icon}</div>`;
-  }).join("");
-  return `<div class="form">${html}</div>`;
-}
-async function loadFormation(el, sec) {
-  if (!CFG.formation) return;
-  const j = sec.journey;
-  const nr = trainNumber(j);
-  if (!nr) return;
-  const d = new Date(sec.departure.departureTimestamp * 1000);
-  const date = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-  try {
-    const f = await getJSON(`/api/formation?train=${nr}&date=${date}&operator=${encodeURIComponent(j.operator || "")}&stop=${encodeURIComponent(sec.departure.station.name)}`);
-    if (f.short) el.innerHTML = renderFormation(f.short) + `<div class="legend" style="margin:.4vh 0 0 1vw">Zugformation ab ${esc(f.stop || "")} · gelb = 1. Klasse · Fahrtrichtung kann wechseln</div>`;
-  } catch (e) { /* Formation ist optional */ }
 }
 
 /* ---------------- Meine Verbindung ---------------- */
@@ -357,7 +562,7 @@ function renderNext(c, show) {
     ? `<span class="late">Abfahrt ${dep.delay > 0 ? "+" + dep.delay + "'" : "pünktlich"} · Ankunft ${totalLate > 0 ? "+" + totalLate + "'" : "pünktlich"}</span>`
     : `<span class="ok">pünktlich</span>`;
   let html = `<h3>Nächste Verbindung</h3>
-    <div class="sum"><span class="big">${hm(dep.departureTimestamp)}</span><span class="arr">→ ${hm(arr.arrivalTimestamp)}</span>
+    <div class="sum2"><span class="big">${hm(dep.departureTimestamp)}</span><span class="arr">→ ${hm(arr.arrivalTimestamp)}</span>
     <span class="meta">${durationText(c.duration)} · ${c.transfers ? c.transfers + "× umsteigen" : "direkt"} · Gleis ${esc(p.text)}${p.changed ? ' <span class="late">(geändert)</span>' : ""}</span>
     ${status}</div><div class="sections">`;
   c.sections.forEach((s, i) => {
@@ -368,7 +573,7 @@ function renderNext(c, show) {
     }
     html += `<div class="sec"><div class="sechead">${lineOf(s.journey)}<span class="dir">Richtung ${esc(s.journey.to)}</span>
       ${occ(s.journey.capacity2nd, "2. Kl.")}${occ(s.journey.capacity1st, "1. Kl.")}</div>
-      <div data-form="${i}"></div>
+      <div class="secform" data-form="${i}"></div>
       <ol class="stops">${stopRows(s)}</ol></div>`;
   });
   html += "</div>";
@@ -410,6 +615,7 @@ function openMine(show) {
   $("#mWho").textContent = show.name ? `Hallo ${show.name} · deine Verbindung` : "Deine Verbindung";
   $("#mNext").innerHTML = `<h3>Nächste Verbindung</h3><div class="err">Lade …</div>`;
   $("#mLater").innerHTML = "";
+  document.documentElement.style.setProperty("--top-h", $("#top").offsetHeight + "px");
   $("#mine").classList.add("on");
   loadMine();
   clearInterval(mineTimer);
@@ -499,7 +705,9 @@ document.addEventListener("keydown", e => {
   if (CFG.title) $("#title").textContent = CFG.title;
   if (CFG.ticker) { $("#ticker").hidden = false; $("#tickerText").textContent = CFG.ticker; }
   tickClock(); setInterval(tickClock, 1000);
-  loadBoard(); setInterval(loadBoard, 30000);
+  requestAnimationFrame(analog);
+  await loadBoard(); setInterval(loadBoard, 30000);
+  renderFeatured(); setInterval(nextFeatured, 15000);
   setInterval(renderBoard, 15000);
   pollState(); setInterval(pollState, 1500);
   window.addEventListener("resize", renderBoard);
