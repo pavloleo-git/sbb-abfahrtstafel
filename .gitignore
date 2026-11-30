@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.env
+
+# Registrierte Karten (persönliche Daten, entstehen auf dem Pi)
+cards.json
+
+# Editor / System
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auf Tafel zeigen</title>
+<style>
+  :root { --blue: #1f2a8c; --dark: #141b63; --y: #ffd200; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--blue); color: #fff; font: 17px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; padding: 16px; }
+  h1 { font-size: 22px; margin: 4px 0 16px; }
+  .done { background: #fff; color: var(--dark); border-radius: 12px; padding: 16px; font-weight: 700; font-size: 19px; margin-bottom: 16px; display: none; }
+  .fav { display: flex; gap: 8px; margin-bottom: 10px; }
+  .fav button.go { flex: 1; text-align: left; background: #fff; color: var(--dark); border: 0; border-radius: 12px; padding: 16px; font-size: 18px; font-weight: 700; }
+  .fav button.go small { display: block; font-weight: 400; font-size: 14px; color: #555; }
+  .fav button.x { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 12px; width: 48px; font-size: 20px; }
+  .fav.default button.go { box-shadow: inset 6px 0 0 var(--y); }
+  form { background: var(--dark); border-radius: 12px; padding: 16px; margin-top: 20px; }
+  label { display: block; font-size: 14px; color: #c9cde8; margin: 10px 0 4px; }
+  input { width: 100%; font-size: 17px; padding: 12px; border-radius: 8px; border: 0; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+  .row input[type=checkbox] { width: 22px; height: 22px; }
+  button.save { width: 100%; margin-top: 14px; background: var(--y); color: var(--dark); font-weight: 700; font-size: 18px; border: 0; border-radius: 10px; padding: 14px; }
+  p.note { font-size: 14px; color: #c9cde8; }
+</style>
+</head>
+<body>
+<h1>Meine Verbindung auf der Tafel</h1>
+<div class="done" id="done"></div>
+<div id="favs"></div>
+
+<form id="f">
+  <strong>Neue Strecke speichern</strong>
+  <label>Dein Name (optional)</label><input id="name" autocomplete="nickname">
+  <label>Von</label><input id="from" list="st" required>
+  <label>Nach</label><input id="to" list="st" required>
+  <label>Via (optional)</label><input id="via" list="st">
+  <div class="row"><input type="checkbox" id="def" checked><span>Standard beim Antippen des Stickers</span></div>
+  <button class="save" type="submit">Speichern und auf Tafel zeigen</button>
+  <datalist id="st"></datalist>
+</form>
+<p class="note">Die Strecken bleiben nur auf diesem Handy gespeichert. Beim nächsten Mal genügt es, das Handy an den Sticker bei der Tafel zu halten.</p>
+
+<script>
+const $ = s => document.querySelector(s);
+const KEY = "tafel-routen";
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
+const save = l => { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (e) { } };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function send(r) {
+  const done = $("#done");
+  done.style.display = "block";
+  done.textContent = "Sende …";
+  try {
+    const res = await fetch("/api/show", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r) });
+    if (!res.ok) throw new Error(res.status);
+    done.textContent = `✓ Auf der Tafel: ${r.from} → ${r.to}`;
+  } catch (e) {
+    done.textContent = "Senden hat nicht geklappt. Bist du im Werkstatt-WLAN?";
+  }
+}
+function render() {
+  const l = load();
+  $("#favs").innerHTML = l.map((r, i) => `<div class="fav ${r.def ? "default" : ""}">
+    <button class="go" data-i="${i}">${esc(r.from)} → ${esc(r.to)}<small>${r.via ? "via " + esc(r.via) + " · " : ""}${r.def ? "Standard" : "antippen zum Zeigen"}</small></button>
+    <button class="x" data-del="${i}" aria-label="Löschen">×</button></div>`).join("");
+  const last = l[0];
+  if (last && last.name && !$("#name").value) $("#name").value = last.name;
+}
+$("#favs").addEventListener("click", e => {
+  const go = e.target.closest("[data-i]"), del = e.target.closest("[data-del]");
+  const l = load();
+  if (go) send(l[+go.dataset.i]);
+  if (del) { l.splice(+del.dataset.del, 1); save(l); render(); }
+});
+$("#f").addEventListener("submit", e => {
+  e.preventDefault();
+  const r = { name: $("#name").value.trim(), from: $("#from").value.trim(), to: $("#to").value.trim(), via: $("#via").value.trim(), def: $("#def").checked };
+  let l = load();
+  if (r.def) l = l.map(x => ({ ...x, def: false }));
+  l.unshift(r);
+  save(l.slice(0, 8));
+  render();
+  send(r);
+  $("#to").value = ""; $("#via").value = "";
+});
+let t;
+["from", "to", "via"].forEach(id => $("#" + id).addEventListener("input", e => {
+  clearTimeout(t);
+  const v = e.target.value.trim();
+  if (v.length < 2) return;
+  t = setTimeout(async () => {
+    try {
+      const d = await (await fetch("/api/locations?query=" + encodeURIComponent(v))).json();
+      $("#st").innerHTML = (d.stations || []).filter(s => s.name).map(s => `<option value="${esc(s.name)}">`).join("");
+    } catch (e) { }
+  }, 250);
+}));
+
+render();
+if (!$("#from").value) $("#from").value = "Winterthur";
+// NFC-Sticker öffnet /handy?auto=1 -> Standard-Strecke sofort senden
+if (new URLSearchParams(location.search).get("auto")) {
+  const l = load();
+  const d = l.find(r => r.def) || (l.length === 1 ? l[0] : null);
+  if (d) send(d);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abfahrtstafel</title>
+<script src="/static/qrcode.js"></script>
+<style>
+  :root {
+    --blue: #1f2a8c;
+    --blue-dark: #141b63;
+    --line: rgba(255,255,255,.22);
+    --white: #ffffff;
+    --yellow: #ffd200;
+    --red: #e3000f;
+    --grey: #c9cde8;
+    --row-h: 7.2vh;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--blue); color: var(--white); overflow: hidden;
+    font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; cursor: none; }
+
+  /* ------------ Tafel ------------- */
+  #board { height: 100vh; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: center; gap: 2vw; padding: 1.4vh 2vw; background: var(--blue-dark); }
+  .top h1 { font-size: 4.2vh; font-weight: 700; letter-spacing: .02em; }
+  .top .sub { font-size: 2.2vh; color: var(--grey); }
+  .clock { margin-left: auto; font-size: 5vh; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .clock small { font-size: 3vh; color: var(--grey); }
+  .ticker { background: var(--white); color: var(--blue-dark); font-size: 2.4vh; font-weight: 700;
+    padding: .7vh 2vw; white-space: nowrap; overflow: hidden; }
+  .ticker span { display: inline-block; padding-left: 100%; animation: tick 30s linear infinite; }
+  @keyframes tick { to { transform: translateX(-100%); } }
+  .head, .row { display: grid; grid-template-columns: 9vw 9vw 1fr 8vw 22vw; align-items: center; padding: 0 2vw; column-gap: 1vw; }
+  .head { font-size: 2.2vh; color: var(--grey); padding-top: 1vh; padding-bottom: .6vh; border-bottom: 2px solid var(--line); }
+  .head .pl, .row .pl { text-align: center; }
+  #rows { flex: 1; overflow: hidden; }
+  .row { height: var(--row-h); border-bottom: 1px solid var(--line); font-size: calc(var(--row-h) * .44); }
+  .row .t { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .row .to { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .to b { font-weight: 700; }
+  .row .to .via { font-size: .62em; color: var(--grey); margin-left: .5em; }
+  .row .to .via i { font-style: normal; font-size: .85em; margin-right: .35em; }
+  .row .pl { font-weight: 700; }
+  .row .pl.changed { background: var(--yellow); color: var(--blue-dark); border-radius: .2em; }
+  .row .note { color: var(--yellow); font-size: .7em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.gone { opacity: .45; }
+
+  .badge { display: inline-block; min-width: 3.4em; text-align: center; font-weight: 800; font-size: .72em;
+    padding: .12em .35em; border-radius: .18em; background: var(--white); color: #111; font-style: italic; letter-spacing: -.01em; }
+  .badge.fern { background: var(--red); color: var(--white); }
+  .badge.bus { background: #5b6bd6; color: var(--white); font-style: normal; }
+
+  .status { position: fixed; bottom: 1vh; right: 2vw; font-size: 1.6vh; color: var(--grey); }
+  .toast { position: fixed; left: 50%; bottom: 6vh; transform: translateX(-50%); background: var(--white); color: var(--blue-dark);
+    font-size: 2.8vh; font-weight: 700; padding: 1.4vh 2.4vw; border-radius: 1vh; box-shadow: 0 1vh 4vh rgba(0,0,0,.4); display: none; z-index: 30; }
+
+  /* ------------ Meine Verbindung ------------- */
+  #mine { position: fixed; inset: 0; background: var(--blue); display: none; flex-direction: column; z-index: 20; }
+  #mine.on { display: flex; }
+  .mtop { display: flex; align-items: center; gap: 2vw; padding: 1.6vh 2vw; background: var(--blue-dark); }
+  .mtop h2 { font-size: 4vh; }
+  .mtop .who { font-size: 2.4vh; color: var(--grey); }
+  .timer { height: .6vh; background: var(--yellow); transform-origin: left; }
+  .mbody { flex: 1; display: grid; grid-template-columns: 1.45fr 1fr; gap: 2vw; padding: 2vh 2vw; min-height: 0; }
+  .card { background: var(--blue-dark); border-radius: 1vh; padding: 2vh 1.6vw; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .card h3 { font-size: 2.2vh; color: var(--grey); font-weight: 400; margin-bottom: 1.2vh; text-transform: uppercase; letter-spacing: .08em; }
+  .sum { display: flex; align-items: baseline; gap: 1.6vw; flex-wrap: wrap; margin-bottom: 1.4vh; }
+  .sum .big { font-size: 6vh; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .sum .arr { font-size: 4vh; font-weight: 700; }
+  .sum .meta { font-size: 2.3vh; color: var(--grey); }
+  .sum > .late, .sum > .ok { font-size: 2.8vh; }
+  .late { color: var(--yellow); font-weight: 700; }
+  .ok { color: #8ef0a8; font-weight: 700; }
+  .sections { overflow: hidden; flex: 1; min-height: 0; }
+  .sec { margin-bottom: 1.6vh; }
+  .sechead { display: flex; align-items: center; gap: 1vw; font-size: 2.6vh; margin-bottom: .8vh; flex-wrap: wrap; }
+  .sechead .dir { font-weight: 700; }
+  .sechead .occ { margin-left: auto; }
+  .stops { list-style: none; border-left: .5vh solid var(--white); margin-left: 1vw; padding-left: 1.2vw; }
+  .stops li { font-size: 2.2vh; padding: .25vh 0; display: grid; grid-template-columns: 6.5vw 1fr auto; gap: 1vw; position: relative; }
+  .stops li::before { content: ""; position: absolute; left: calc(-1.2vw - .75vh); top: 1.1vh; width: 1vh; height: 1vh; background: var(--white); border-radius: 50%; }
+  .stops li.end { font-weight: 700; font-size: 2.5vh; }
+  .stops li.end::before { width: 1.6vh; height: 1.6vh; left: calc(-1.2vw - 1.05vh); top: .9vh; }
+  .stops li.skip { color: var(--grey); font-style: italic; }
+  .stops li.skip::before { display: none; }
+  .walk { font-size: 2.2vh; color: var(--grey); margin: 0 0 1.4vh 1vw; }
+  .form { display: flex; align-items: flex-end; gap: .25vw; margin: 3vh 0 .2vh 1vw; flex-wrap: wrap; }
+  .form .car { position: relative; height: 4.2vh; min-width: 3.4vw; padding: 0 .4vw; border: .25vh solid var(--white); border-radius: .6vh;
+    display: flex; align-items: center; justify-content: center; gap: .25vw; font-size: 1.8vh; font-weight: 700; }
+  .form .car.k1 { box-shadow: inset 0 .7vh 0 var(--yellow); }
+  .form .car.loco { border-radius: 1.6vh .6vh .6vh 1.6vh; background: rgba(255,255,255,.18); min-width: 2.6vw; }
+  .form .car.closed { opacity: .35; border-style: dashed; }
+  .form .car .sector { position: absolute; top: -2.4vh; left: 0; font-size: 1.6vh; color: var(--yellow); }
+  .form .legend { font-size: 1.6vh; color: var(--grey); margin-left: 1vw; }
+  .occ { display: inline-flex; gap: .2vw; align-items: center; font-size: 1.8vh; color: var(--grey); }
+  .occ svg { height: 2.4vh; width: auto; }
+  .later { list-style: none; overflow: hidden; }
+  .later li { display: grid; grid-template-columns: 8vw 1fr auto; gap: 1vw; align-items: center; padding: 1.3vh 0; border-bottom: 1px solid var(--line); font-size: 2.6vh; }
+  .later li .tt { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .later li .sub { font-size: 1.9vh; color: var(--grey); }
+  .later li.first { background: rgba(255,255,255,.07); }
+  .err { color: var(--yellow); font-size: 2.6vh; padding: 2vh 0; }
+  .hint { font-size: 1.8vh; color: var(--grey); padding: 0 2vw 1.4vh; }
+
+  /* ------------ Karte registrieren ------------- */
+  #reg { position: fixed; inset: 0; background: rgba(10,14,60,.94); display: none; align-items: center; justify-content: center; z-index: 25; }
+  #reg.on { display: flex; }
+  .regbox { background: var(--blue); border: .3vh solid var(--white); border-radius: 1.6vh; padding: 4vh 3vw; width: min(86vw, 1500px); display: grid; gap: 2.4vh; }
+  .regbox h2 { font-size: 5vh; }
+  .regbox > p { font-size: 2.6vh; color: var(--grey); }
+  .steps { display: flex; gap: 3vw; justify-content: center; }
+  .step { display: grid; gap: 1.4vh; justify-items: center; text-align: center; flex: 1; max-width: 40vw; }
+  .step .num { width: 5vh; height: 5vh; border-radius: 50%; background: var(--yellow); color: var(--blue-dark); font-size: 3vh; font-weight: 800; display: grid; place-items: center; }
+  .step b { font-size: 3vh; }
+  .step .qr { background: var(--white); padding: 1.6vh; border-radius: 1.2vh; width: 36vh; height: 36vh; }
+  .step .qr svg { width: 100%; height: 100%; display: block; }
+  .step small { font-size: 2vh; color: var(--grey); word-break: break-all; }
+  .regcode { font-size: 1.8vh; color: var(--grey); display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<div id="board">
+  <div class="top">
+    <div>
+      <h1 id="title">Abfahrt</h1>
+      <div class="sub">Abfahrt · Departure · Partenza</div>
+    </div>
+    <div class="clock" id="clock">--:--</div>
+  </div>
+  <div class="ticker" id="ticker" hidden><span id="tickerText"></span></div>
+  <div class="head"><div>Abfahrt</div><div></div><div>Nach</div><div class="pl">Gleis</div><div>Hinweis</div></div>
+  <div id="rows"></div>
+</div>
+
+<div id="mine">
+  <div class="mtop">
+    <div>
+      <h2 id="mTitle">Meine Verbindung</h2>
+      <div class="who" id="mWho"></div>
+    </div>
+    <div class="clock" id="clock2">--:--</div>
+  </div>
+  <div class="timer" id="timer"></div>
+  <div class="mbody">
+    <div class="card" id="mNext"><h3>Nächste Verbindung</h3><div class="err">Lade …</div></div>
+    <div class="card"><h3>Spätere Verbindungen</h3><ul class="later" id="mLater"></ul></div>
+  </div>
+  <div class="hint">Esc oder neuer Scan schliesst die Ansicht · Strecke ändern: gleiche Karte gleich nochmals hinhalten</div>
+</div>
+
+<div id="reg">
+  <div class="regbox">
+    <h2 id="regTitle">Neue Karte: Strecke hinzufügen</h2>
+    <p id="regSub">Scanne den Code mit der Handy-Kamera und trage deine Strecke ein. Danach genügt es, die Karte hinzuhalten.</p>
+    <div class="steps">
+      <div class="step" id="regWifiStep" hidden>
+        <div class="num">1</div><b>WLAN «<span id="regSsid"></span>» verbinden</b>
+        <div class="qr" id="regWifiQr"></div>
+        <small>Passwort: <span id="regPw"></span></small>
+      </div>
+      <div class="step">
+        <div class="num" id="regNum">1</div><b>Strecke eintragen</b>
+        <div class="qr" id="regQr"></div>
+        <small id="regUrl"></small>
+      </div>
+    </div>
+    <div class="regcode"><span id="regCode"></span><span id="regLeft"></span><span>Esc = abbrechen</span></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="status" id="status"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let CFG = { show_seconds: 120 };
+let boardData = null;
+let lastSeq = null;
+let mineTimer = null, mineUntil = 0, mineShow = null;
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const hm = ts => new Date(ts * 1000).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
+async function getJSON(u, opt) { const r = await fetch(u, opt); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status); return j; }
+
+const FERN = /^(IC|ICE|EC|EN|IR|RJ|RJX|TGV|NJ|PE|ICN|EXT)$/i;
+const BUS = /^(B|BUS|NFB|T|TRAM|NFT|M|BAT|FUN|PB)$/i;
+function lineOf(j) {
+  const c = (j.category || "").trim();
+  let n = (j.number || "").trim();
+  if (!/^\d{1,3}$/.test(n)) n = "";
+  const label = c + n || (j.name || "").split(" ")[0];
+  const cls = FERN.test(c) ? "fern" : BUS.test(c) ? "bus" : "";
+  return `<span class="badge ${cls}">${esc(label)}</span>`;
+}
+function trainNumber(j) {
+  // Zugnummer (z.B. 724) aus name/number holen
+  const parts = [j.name || "", j.number || ""].join(" ").match(/\d{3,6}/g);
+  return parts ? parts[parts.length - 1] : "";
+}
+function delayText(min) { return min > 0 ? `ca. ${min} Min später` : ""; }
+function plat(stop) {
+  const orig = stop.platform || "";
+  const now = stop.prognosis && stop.prognosis.platform;
+  return { text: (now || orig || "").replace(/!$/, ""), changed: !!(now && now !== orig) };
+}
+
+/* ---------------- Uhr ---------------- */
+function tickClock() {
+  const d = new Date();
+  const t = d.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
+  const s = String(d.getSeconds()).padStart(2, "0");
+  $("#clock").innerHTML = `${t}<small>:${s}</small>`;
+  $("#clock2").innerHTML = `${t}<small>:${s}</small>`;
+  if (mineShow) {
+    const left = Math.max(0, mineUntil - Date.now());
+    $("#timer").style.transform = `scaleX(${left / (CFG.show_seconds * 1000)})`;
+    if (!left) closeMine();
+  }
+}
+
+/* ---------------- Tafel ---------------- */
+function rowCount() {
+  if (CFG.rows > 0) return CFG.rows;
+  const h = $("#rows").clientHeight;
+  return Math.max(4, Math.floor(h / (window.innerHeight * 0.072)));
+}
+function renderBoard() {
+  if (!boardData) return;
+  const n = rowCount();
+  document.documentElement.style.setProperty("--row-h", ($("#rows").clientHeight / n) + "px");
+  const now = Date.now() / 1000;
+  const list = (boardData.stationboard || []).filter(d => {
+    const s = d.stop;
+    return (s.departureTimestamp + (s.delay || 0) * 60) > now - 30;
+  }).slice(0, n);
+  $("#rows").innerHTML = list.map(d => {
+    const s = d.stop;
+    const p = plat(s);
+    const via = (d.passList || []).slice(1, -1).map(x => x.station && x.station.name).filter(Boolean)
+      .filter(x => x !== d.to).slice(0, 3);
+    const notes = [];
+    if (s.delay > 0) notes.push(delayText(s.delay));
+    if (p.changed) notes.push(`Gleisänderung`);
+    return `<div class="row">
+      <div class="t">${hm(s.departureTimestamp)}</div>
+      <div class="ln">${lineOf(d)}</div>
+      <div class="to"><b>${esc(d.to)}</b>${via.length ? `<span class="via"><i>via</i>${via.map(esc).join(" · ")}</span>` : ""}</div>
+      <div class="pl ${p.changed ? "changed" : ""}">${esc(p.text)}</div>
+      <div class="note">${esc(notes.join(" · "))}</div>
+    </div>`;
+  }).join("");
+}
+async function loadBoard() {
+  try {
+    boardData = await getJSON("/api/board");
+    $("#status").textContent = "Stand " + new Date().toLocaleTimeString("de-CH") + (CFG.demo ? " · DEMO" : "");
+    if (boardData.station && boardData.station.name) $("#title").textContent = CFG.title || boardData.station.name;
+  } catch (e) {
+    $("#status").textContent = "Keine Verbindung zur Fahrplan-API (" + e.message + ") – nächster Versuch läuft";
+  }
+  renderBoard();
+}
+
+/* ---------------- Auslastung & Formation ---------------- */
+const PERSON = '<svg viewBox="0 0 10 20"><circle cx="5" cy="4" r="3.2" fill="currentColor"/><path d="M1 20V11a4 4 0 0 1 8 0v9z" fill="currentColor"/></svg>';
+function occ(level, label) {
+  if (!level) return "";
+  const col = level >= 3 ? "#ff8a8a" : level === 2 ? "#ffd200" : "#8ef0a8";
+  const txt = ["", "wenig", "mittel", "stark"][level] || "";
+  let icons = "";
+  for (let i = 1; i <= 3; i++) icons += `<span style="color:${i <= level ? col : "rgba(255,255,255,.25)"}">${PERSON}</span>`;
+  return `<span class="occ">${label ? esc(label) + " " : ""}${icons} ${txt}</span>`;
+}
+function parseFormation(str) {
+  // z.B. "@A,[(LK,1:11,1:12,@B,1#NF:13,WR:14,@C,2:15,2#VH;BHP:16)]"
+  const cars = [];
+  let sector = "";
+  const clean = String(str || "").replace(/[\[\]\(\)\{\}]/g, "");
+  for (let tok of clean.split(",")) {
+    tok = tok.trim();
+    if (!tok) continue;
+    const m = tok.match(/^@([A-Z])(.*)$/);
+    if (m) { sector = m[1]; tok = m[2].trim(); if (!tok) continue; }
+    let closed = /^[-]/.test(tok);
+    tok = tok.replace(/^[-><=%]+/, "");
+    let [typ, num] = tok.split(":");
+    let attrs = [];
+    if (typ.includes("#")) { const p = typ.split("#"); typ = p[0]; attrs = (p[1] || "").split(";"); }
+    if (typ === "X") closed = true;
+    cars.push({ typ, num: num || "", attrs, sector, closed });
+    sector = "";
+  }
+  return cars;
+}
+function renderFormation(short) {
+  const cars = parseFormation(short);
+  if (!cars.length) return "";
+  const html = cars.map(c => {
+    const loco = /^(LK|TK|F)$/.test(c.typ);
+    const first = /1/.test(c.typ);
+    let icon = "";
+    if (/W/.test(c.typ)) icon += "☕";
+    if (/FA/.test(c.typ)) icon += "👪";
+    if (c.attrs.includes("VH") || c.attrs.includes("BHP")) icon += "♿";
+    if (c.attrs.includes("VR") || c.attrs.includes("VO")) icon += "🚲";
+    const label = loco ? "" : (/[12]/.test(c.typ) ? c.typ.replace(/[^12]/g, "").split("").join("/") : "") ;
+    return `<div class="car ${loco ? "loco" : ""} ${first ? "k1" : ""} ${c.closed ? "closed" : ""}">
+      ${c.sector ? `<span class="sector">${c.sector}</span>` : ""}${esc(label)}${icon}</div>`;
+  }).join("");
+  return `<div class="form">${html}</div>`;
+}
+async function loadFormation(el, sec) {
+  if (!CFG.formation) return;
+  const j = sec.journey;
+  const nr = trainNumber(j);
+  if (!nr) return;
+  const d = new Date(sec.departure.departureTimestamp * 1000);
+  const date = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  try {
+    const f = await getJSON(`/api/formation?train=${nr}&date=${date}&operator=${encodeURIComponent(j.operator || "")}&stop=${encodeURIComponent(sec.departure.station.name)}`);
+    if (f.short) el.innerHTML = renderFormation(f.short) + `<div class="legend" style="margin:.4vh 0 0 1vw">Zugformation ab ${esc(f.stop || "")} · gelb = 1. Klasse · Fahrtrichtung kann wechseln</div>`;
+  } catch (e) { /* Formation ist optional */ }
+}
+
+/* ---------------- Meine Verbindung ---------------- */
+function delayBadge(min) { return min > 0 ? ` <span class="late">+${min}'</span>` : ""; }
+function stopRows(sec) {
+  const pl = sec.journey.passList || [];
+  let rows = pl.map((s, i) => {
+    const ts = i === 0 ? s.departureTimestamp : (s.arrivalTimestamp || s.departureTimestamp);
+    return { name: s.station && s.station.name, ts, delay: s.delay || 0, end: i === 0 || i === pl.length - 1, plat: i === 0 ? plat(sec.departure).text : (i === pl.length - 1 ? sec.arrival.platform : "") };
+  });
+  if (rows.length > 9) {
+    // Zwischenhalte ohne Verspätung zusammenfassen
+    const keep = rows.filter((r, i) => i < 2 || i >= rows.length - 2 || r.delay > 0);
+    if (keep.length < rows.length) {
+      const hidden = rows.length - keep.length;
+      keep.splice(2, 0, { skip: true, name: `… ${hidden} weitere Halte pünktlich` });
+      rows = keep.slice(0, 11);
+    }
+  }
+  return rows.map(r => r.skip ? `<li class="skip"><span></span><span>${esc(r.name)}</span><span></span></li>` :
+    `<li class="${r.end ? "end" : ""}"><span>${r.ts ? hm(r.ts) : ""}${delayBadge(r.delay)}</span><span>${esc(r.name)}</span><span>${r.plat ? "Gl. " + esc(r.plat) : ""}</span></li>`).join("");
+}
+function durationText(d) {
+  const m = String(d || "").match(/(\d+)d(\d+):(\d+)/);
+  if (!m) return "";
+  const h = +m[1] * 24 + +m[2];
+  return (h ? h + " h " : "") + +m[3] + " min";
+}
+function renderNext(c, show) {
+  const dep = c.from, arr = c.to;
+  const p = plat(dep);
+  const totalLate = arr.delay || 0;
+  const status = (dep.delay > 0 || totalLate > 0)
+    ? `<span class="late">Abfahrt ${dep.delay > 0 ? "+" + dep.delay + "'" : "pünktlich"} · Ankunft ${totalLate > 0 ? "+" + totalLate + "'" : "pünktlich"}</span>`
+    : `<span class="ok">pünktlich</span>`;
+  let html = `<h3>Nächste Verbindung</h3>
+    <div class="sum"><span class="big">${hm(dep.departureTimestamp)}</span><span class="arr">→ ${hm(arr.arrivalTimestamp)}</span>
+    <span class="meta">${durationText(c.duration)} · ${c.transfers ? c.transfers + "× umsteigen" : "direkt"} · Gleis ${esc(p.text)}${p.changed ? ' <span class="late">(geändert)</span>' : ""}</span>
+    ${status}</div><div class="sections">`;
+  c.sections.forEach((s, i) => {
+    if (!s.journey) {
+      const w = s.walk && s.walk.duration ? Math.round(s.walk.duration / 60) : "";
+      html += `<div class="walk">🚶 ${w ? w + " min " : ""}Fussweg zu ${esc(s.arrival.station.name)}</div>`;
+      return;
+    }
+    html += `<div class="sec"><div class="sechead">${lineOf(s.journey)}<span class="dir">Richtung ${esc(s.journey.to)}</span>
+      ${occ(s.journey.capacity2nd, "2. Kl.")}${occ(s.journey.capacity1st, "1. Kl.")}</div>
+      <div data-form="${i}"></div>
+      <ol class="stops">${stopRows(s)}</ol></div>`;
+  });
+  html += "</div>";
+  $("#mNext").innerHTML = html;
+  c.sections.forEach((s, i) => { if (s.journey && i < 6) loadFormation($(`[data-form="${i}"]`), s); });
+}
+function renderLater(list) {
+  $("#mLater").innerHTML = list.map((c, i) => {
+    const prods = (c.sections || []).filter(s => s.journey).map(s => lineOf(s.journey)).join(" ");
+    const late = (c.from.delay > 0 ? `<span class="late">+${c.from.delay}'</span>` : "");
+    const lvl = c.capacity2nd;
+    return `<li class="${i === 0 ? "first" : ""}"><span class="tt">${hm(c.from.departureTimestamp)} ${late}</span>
+      <span>${prods}<div class="sub">an ${hm(c.to.arrivalTimestamp)}${c.to.delay > 0 ? ` <span class="late">+${c.to.delay}'</span>` : ""} · ${durationText(c.duration)} · Gl. ${esc(plat(c.from).text)}</div></span>
+      <span>${occ(lvl)}</span></li>`;
+  }).join("") || `<li class="err">Keine weiteren Verbindungen</li>`;
+}
+async function loadMine() {
+  if (!mineShow) return;
+  const s = mineShow;
+  try {
+    const q = new URLSearchParams({ from: s.from, to: s.to, limit: 6 });
+    (Array.isArray(s.via) ? s.via : (s.via ? String(s.via).split("|") : [])).forEach(v => v && q.append("via", v));
+    const data = await getJSON("/api/connections?" + q);
+    if (mineShow !== s) return;
+    const now = Date.now() / 1000;
+    const list = (data.connections || []).filter(c => c.from.departureTimestamp + (c.from.delay || 0) * 60 > now - 30);
+    if (!list.length) { $("#mNext").innerHTML = `<h3>Nächste Verbindung</h3><div class="err">Keine Verbindung gefunden für ${esc(s.from)} → ${esc(s.to)}</div>`; renderLater([]); return; }
+    renderNext(list[0], s);
+    renderLater(list.slice(1, 6));
+  } catch (e) {
+    $("#mNext").innerHTML = `<h3>Nächste Verbindung</h3><div class="err">Fehler beim Laden: ${esc(e.message)}</div>`;
+  }
+}
+function openMine(show) {
+  mineShow = show;
+  mineUntil = Date.now() + CFG.show_seconds * 1000;
+  const vias = Array.isArray(show.via) ? show.via : (show.via ? [show.via] : []);
+  $("#mTitle").textContent = `${show.from} → ${show.to}` + (vias.length ? `  (via ${vias.join(", ")})` : "");
+  $("#mWho").textContent = show.name ? `Hallo ${show.name} · deine Verbindung` : "Deine Verbindung";
+  $("#mNext").innerHTML = `<h3>Nächste Verbindung</h3><div class="err">Lade …</div>`;
+  $("#mLater").innerHTML = "";
+  $("#mine").classList.add("on");
+  loadMine();
+  clearInterval(mineTimer);
+  mineTimer = setInterval(loadMine, 30000);
+}
+function closeMine() {
+  mineShow = null;
+  clearInterval(mineTimer);
+  $("#mine").classList.remove("on");
+}
+function toast(t, ms = 6000) {
+  const el = $("#toast"); el.textContent = t; el.style.display = "block";
+  clearTimeout(el._t); el._t = setTimeout(() => el.style.display = "none", ms);
+}
+
+/* ---------------- Status vom Server (Handy / Scan) ---------------- */
+async function pollState() {
+  try {
+    const st = await getJSON("/api/state");
+    if (lastSeq === null) { lastSeq = st.seq; return; }
+    if (st.seq !== lastSeq) {
+      lastSeq = st.seq;
+      if (st.register) openReg(st.register);
+      else if (st.show) { closeReg(); openMine(st.show); }
+      else if (st.unknown) toast(`Unbekannter Code: ${st.unknown}`, 8000);
+      else { closeReg(); closeMine(); }
+    }
+  } catch (e) { }
+}
+
+/* ---------------- Neue Karte registrieren (per Handy) ---------------- */
+let reg = null, regUntil = 0;
+function qrSvg(text) {
+  if (!window.qrcode) return "";
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+}
+function wifiEsc(v) { return String(v).replace(/([\\;,:"])/g, "\\$1"); }
+function openReg(r) {
+  reg = r;
+  closeMine();
+  regUntil = Date.now() + (r.seconds || 600) * 1000;
+  const p = r.prefill;
+  $("#regTitle").textContent = p ? "Strecke ändern" : "Neue Karte: Strecke hinzufügen";
+  $("#regSub").textContent = p ? `Aktuell: ${p.from} → ${p.to}. Scanne den Code mit dem Handy, um die Strecke zu ändern.`
+    : "Scanne den Code mit der Handy-Kamera und trage deine Strecke ein. Danach genügt es, die Karte hinzuhalten.";
+  const w = CFG.wifi && CFG.wifi.ssid ? CFG.wifi : null;
+  $("#regWifiStep").hidden = !w;
+  $("#regNum").textContent = w ? "2" : "1";
+  if (w) {
+    $("#regSsid").textContent = w.ssid; $("#regPw").textContent = w.password || "(offen)";
+    $("#regWifiQr").innerHTML = qrSvg(`WIFI:T:${w.password ? "WPA" : "nopass"};S:${wifiEsc(w.ssid)};P:${wifiEsc(w.password || "")};;`);
+  }
+  $("#regQr").innerHTML = qrSvg(r.url);
+  $("#regUrl").textContent = r.url;
+  $("#regCode").textContent = "Karte …" + String(r.code).slice(-4);
+  $("#reg").classList.add("on");
+  regTick();
+}
+function closeReg() { reg = null; $("#reg").classList.remove("on"); }
+function regTick() {
+  if (!reg) return;
+  const left = Math.max(0, Math.round((regUntil - Date.now()) / 1000));
+  $("#regLeft").textContent = `Code gültig noch ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  if (!left) closeReg();
+}
+setInterval(regTick, 1000);
+
+/* ---------------- USB-Scanner (tippt wie eine Tastatur) ---------------- */
+let buf = "", bufT = 0;
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { closeReg(); closeMine(); fetch("/api/clear", { method: "POST" }); return; }
+  const now = Date.now();
+  if (now - bufT > 300) buf = "";
+  bufT = now;
+  if (e.key === "Enter") {
+    const code = buf.trim(); buf = "";
+    if (code.length >= 4) fetch("/api/scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+    return;
+  }
+  if (e.key.length === 1) buf += e.key;
+});
+
+/* ---------------- Start ---------------- */
+(async function start() {
+  try { CFG = Object.assign(CFG, await getJSON("/api/config")); } catch (e) { }
+  if (CFG.title) $("#title").textContent = CFG.title;
+  if (CFG.ticker) { $("#ticker").hidden = false; $("#tickerText").textContent = CFG.ticker; }
+  tickClock(); setInterval(tickClock, 1000);
+  loadBoard(); setInterval(loadBoard, 30000);
+  setInterval(renderBoard, 15000);
+  pollState(); setInterval(pollState, 1500);
+  window.addEventListener("resize", renderBoard);
+})();
+</script>
+</body>
+</html>

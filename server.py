@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""Werkstatt-Abfahrtstafel: kleiner Server ohne Zusatzpakete (nur Python 3).
+
+Start:   python3 server.py            (echte Daten)
+         python3 server.py --demo     (Testdaten, ohne Internet)
+Tafel:   http://<rechner>:8080/
+Handy:   http://<rechner>:8080/handy
+"""
+import json
+import os
+import random
+import secrets
+import socket
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+CONFIG_PATH = os.path.join(BASE, "config.json")
+CARDS_PATH = os.path.join(BASE, "cards.json")  # an der Tafel registrierte Karten
+DEMO = "--demo" in sys.argv
+API = "https://transport.opendata.ch/v1/"
+FORMATION_API = "https://api.opentransportdata.swiss/formation/v1/formations_stop_based"
+
+_cache = {}
+_lock = threading.Lock()
+_state = {"seq": 0, "show": None, "unknown": None, "register": None}
+_last_scan = {"code": None, "t": 0.0}
+_tokens = {}  # Registrier-Link-Token -> {"code", "prefill", "exp"}
+TOKEN_SECONDS = 600
+
+
+def cfg():
+    """Config bei jedem Zugriff neu lesen, damit Änderungen (z.B. neue Karten) sofort gelten."""
+    with open(CONFIG_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def fetch_json(url, headers=None, ttl=20):
+    now = time.time()
+    with _lock:
+        hit = _cache.get(url)
+        if hit and now - hit[0] < ttl:
+            return hit[1]
+        if len(_cache) > 300:
+            _cache.clear()
+    req = urllib.request.Request(url, headers={"User-Agent": "werkstatt-tafel/1.0", "Accept": "application/json", **(headers or {})})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        data = json.load(r)
+    with _lock:
+        _cache[url] = (now, data)
+    return data
+
+
+# ---------------------------------------------------------------- Formation
+
+EVU_BY_OPERATOR = {"SBB": "SBBP", "THURBO": "THURBO", "SOB": "SOB", "BLS": "BLSP", "TPF": "TPF", "ZB": "ZB", "RHB": "RhB"}
+
+
+def formation(train, date, stop, operator):
+    key = (cfg().get("formation_api_key") or "").strip()
+    if DEMO:
+        return demo_formation(train, stop)
+    if not key:
+        return {"error": "Kein API-Key für Zugformation in config.json"}
+    evus = []
+    first = EVU_BY_OPERATOR.get((operator or "").upper())
+    if first:
+        evus.append(first)
+    for e in ("SBBP", "THURBO", "SOB", "BLSP"):
+        if e not in evus:
+            evus.append(e)
+    last_err = None
+    for evu in evus:
+        q = urllib.parse.urlencode({"evu": evu, "operationDate": date, "trainNumber": train})
+        try:
+            data = fetch_json(FORMATION_API + "?" + q, headers={"Authorization": "Bearer " + key}, ttl=300)
+        except Exception as e:  # 404 / 400 = falsches EVU -> nächstes probieren
+            last_err = str(e)
+            continue
+        stops = data.get("formationsAtScheduledStops") or []
+        if not stops:
+            continue
+        pick = stops[0]
+        s = (stop or "").lower()
+        for st in stops:
+            name = (((st.get("scheduledStop") or {}).get("stopPoint") or {}).get("name") or "").lower()
+            if s and (name == s or name.startswith(s) or s.startswith(name)):
+                pick = st
+                break
+        sched = pick.get("scheduledStop") or {}
+        return {
+            "evu": evu,
+            "stop": (sched.get("stopPoint") or {}).get("name"),
+            "track": sched.get("track"),
+            "short": (pick.get("formationShort") or {}).get("formationShortString"),
+        }
+    return {"error": last_err or "Keine Formation gefunden"}
+
+
+# ---------------------------------------------------------------- Scan / Anzeige
+
+def norm_code(code):
+    return (code or "").strip().upper().replace(":", "").replace(" ", "").replace("-", "")
+
+
+def load_cards():
+    try:
+        with open(CARDS_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_card(code, entry):
+    with _lock:
+        cards = load_cards()
+        cards[norm_code(code)] = entry
+        tmp = CARDS_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cards, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, CARDS_PATH)
+
+
+def all_cards():
+    cards = {norm_code(k): v for k, v in (cfg().get("cards") or {}).items()}
+    cards.update({norm_code(k): v for k, v in load_cards().items()})
+    return cards
+
+
+def resolve_scan(code):
+    code = (code or "").strip()
+    cards = all_cards()
+    norm = code.upper().replace(":", "").replace(" ", "")
+    if norm in cards:
+        return cards[norm]
+    # Handy-Ausweis (karte.html): "TAFEL" + Hex von "Von>Nach|Name|Via".
+    # Hex (0-9, a-f) wird gewählt, weil der Scanner wie eine US-Tastatur tippt und
+    # Umlaute, ">" oder "|" auf einer Schweizer Tastatur sonst falsch ankommen.
+    if norm.startswith("TAFEL") and len(norm) > 7:
+        try:
+            body = bytes.fromhex(norm[5:]).decode("utf-8")
+            parts = body.split("|")
+            a, b = parts[0].split(">", 1)
+            return {"from": a.strip(), "to": b.strip(),
+                    "name": (parts[1] if len(parts) > 1 else "").strip(),
+                    "via": via_list(parts[2] if len(parts) > 2 else "")}
+        except (ValueError, UnicodeDecodeError):
+            pass
+    # QR-Code-Format:  tafel:Winterthur>Bern|Leo   oder eine URL mit ?from=..&to=..
+    if code.lower().startswith("tafel:"):
+        body = code[6:]
+        name = ""
+        if "|" in body:
+            body, name = body.split("|", 1)
+        if ">" in body:
+            a, b = body.split(">", 1)
+            return {"from": a.strip(), "to": b.strip(), "name": name.strip()}
+    if "from=" in code and "to=" in code:
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(code).query)
+        if q.get("from") and q.get("to"):
+            return {"from": q["from"][0], "to": q["to"][0], "name": (q.get("name") or [""])[0]}
+    return None
+
+
+def via_list(v):
+    if isinstance(v, list):
+        return [str(x).strip()[:80] for x in v if str(x).strip()][:5]
+    return [x.strip() for x in str(v or "").split("|") if x.strip()][:5]
+
+
+def base_url():
+    c = cfg()
+    port = int(c.get("port", 8080))
+    if c.get("public_url"):
+        return c["public_url"].rstrip("/")
+    if (c.get("hotspot") or {}).get("ssid"):
+        return f"http://10.42.0.1:{port}"  # Standard-Adresse des Pi-Hotspots (NetworkManager)
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("192.0.2.1", 80))  # es wird nichts gesendet, nur die eigene LAN-Adresse ermittelt
+        ip = s.getsockname()[0]
+        s.close()
+    except OSError:
+        ip = socket.gethostname() + ".local"
+    return f"http://{ip}:{port}"
+
+
+def start_register(code, prefill):
+    now = time.time()
+    token = secrets.token_urlsafe(6)
+    with _lock:
+        for t in [t for t, v in _tokens.items() if v["exp"] < now]:
+            del _tokens[t]
+        _tokens[token] = {"code": code, "prefill": prefill, "exp": now + TOKEN_SECONDS}
+        _state["seq"] += 1
+        _state["register"] = {"code": code, "prefill": prefill, "url": base_url() + "/neu/" + token,
+                              "seconds": TOKEN_SECONDS}
+
+
+def set_show(show):
+    with _lock:
+        _state["seq"] += 1
+        _state["show"] = show
+        _state["register"] = None
+        if show:
+            _state["unknown"] = None
+
+
+# ---------------------------------------------------------------- Demo-Daten
+
+DEMO_LINES = [
+    ("IC", "1", "St. Gallen", ["Wil SG", "Uzwil", "Flawil", "Gossau SG"], "5", "SBB"),
+    ("S", "12", "Brugg AG", ["Effretikon", "Stettbach", "Zürich Stadelhofen"], "3", "SBB"),
+    ("IR", "75", "Konstanz", ["Frauenfeld", "Weinfelden", "Kreuzlingen"], "6", "THURBO"),
+    ("IC", "5", "Lausanne", ["Zürich Flughafen", "Zürich HB", "Biel/Bienne"], "4", "SBB"),
+    ("S", "33", "Schaffhausen", ["Hettlingen", "Henggart", "Andelfingen"], "8", "SBB"),
+    ("S", "41", "Bülach", ["Töss", "Wülflingen", "Pfungen"], "9", "THURBO"),
+    ("EC", "", "München Hbf", ["St. Gallen", "Lindau-Reutin", "Memmingen"], "5", "SBB"),
+    ("S", "7", "Rapperswil SG", ["Effretikon", "Zürich HB", "Meilen"], "7", "SBB"),
+    ("RE", "48", "Wil SG", ["Elgg", "Aadorf", "Eschlikon"], "2", "THURBO"),
+    ("S", "11", "Aarau", ["Kemptthal", "Effretikon", "Zürich HB"], "3", "SBB"),
+    ("IR", "36", "Basel SBB", ["Zürich Flughafen", "Zürich HB", "Brugg AG"], "4", "SBB"),
+    ("S", "35", "Wil SG", ["Räterschen", "Elgg", "Aadorf"], "1", "THURBO"),
+]
+
+
+def _iso(ts):
+    return datetime.fromtimestamp(ts).astimezone().strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def demo_board():
+    rnd = random.Random(int(time.time() // 3600))
+    now = int(time.time() // 60 * 60)
+    out = []
+    t = now - 60
+    for i in range(36):
+        cat, num, dest, via, pl, op = DEMO_LINES[i % len(DEMO_LINES)]
+        t += rnd.choice([60, 120, 120, 180, 240])
+        delay = rnd.choice([0, 0, 0, 0, 1, 2, 3, 5, 7])
+        newpl = pl if rnd.random() > 0.08 else str(int(pl) + 1)
+        pass_list = [{"station": {"name": "Winterthur"}, "departureTimestamp": t}] + [
+            {"station": {"name": n}, "arrivalTimestamp": t + 300 * (k + 1)} for k, n in enumerate(via)
+        ] + [{"station": {"name": dest}, "arrivalTimestamp": t + 300 * (len(via) + 1)}]
+        out.append({
+            "stop": {"departure": _iso(t), "departureTimestamp": t, "delay": delay, "platform": pl,
+                     "prognosis": {"platform": newpl if newpl != pl else None,
+                                   "departure": _iso(t + delay * 60) if delay else None}},
+            "name": f"{cat} {num}".strip(), "category": cat, "number": num, "operator": op, "to": dest,
+            "passList": pass_list,
+        })
+    return {"station": {"name": "Winterthur"}, "stationboard": out}
+
+
+def demo_connections(frm, to, limit):
+    now = int(time.time() // 60 * 60)
+    rnd = random.Random(int(time.time() // 3600))
+    conns = []
+    for i in range(limit):
+        dep = now + 240 + i * 1800
+        d1 = rnd.choice([0, 0, 3, 6])
+        mid = "Zürich HB" if to != "Zürich HB" else "Effretikon"
+        a1 = dep + 22 * 60
+        d2 = dep + 32 * 60
+        arr = d2 + 56 * 60
+        stops1 = [("Winterthur", None, dep, d1), ("Zürich Flughafen", dep + 12 * 60, dep + 14 * 60, d1),
+                  (mid, a1, None, max(0, d1 - 1))]
+        stops2 = [(mid, None, d2, 0), ("Aarau", d2 + 25 * 60, d2 + 26 * 60, 2),
+                  ("Olten", d2 + 34 * 60, d2 + 36 * 60, 2), (to, arr, None, 1)]
+
+        def pl(stops):
+            return [{"station": {"name": n}, "arrivalTimestamp": a, "departureTimestamp": d, "delay": dl,
+                     "platform": ""} for n, a, d, dl in stops]
+
+        sec1 = {"journey": {"name": "IC 5 7" + str(10 + i), "category": "IC", "number": "5", "operator": "SBB",
+                            "to": "Lausanne", "passList": pl(stops1), "capacity1st": 1, "capacity2nd": rnd.choice([1, 2, 3])},
+                "walk": None,
+                "departure": {"station": {"name": frm}, "departureTimestamp": dep, "delay": d1, "platform": "4",
+                              "prognosis": {"platform": None}},
+                "arrival": {"station": {"name": mid}, "arrivalTimestamp": a1, "delay": max(0, d1 - 1), "platform": "33"}}
+        sec2 = {"journey": {"name": "IC 1 7" + str(20 + i), "category": "IC", "number": "1", "operator": "SBB",
+                            "to": "Genève-Aéroport", "passList": pl(stops2), "capacity1st": 2, "capacity2nd": rnd.choice([2, 3])},
+                "walk": None,
+                "departure": {"station": {"name": mid}, "departureTimestamp": d2, "delay": 0, "platform": "31",
+                              "prognosis": {"platform": None}},
+                "arrival": {"station": {"name": to}, "arrivalTimestamp": arr, "delay": 1, "platform": "7"}}
+        conns.append({
+            "from": {"station": {"name": frm}, "departureTimestamp": dep, "delay": d1, "platform": "4",
+                     "prognosis": {"platform": None}},
+            "to": {"station": {"name": to}, "arrivalTimestamp": arr, "delay": 1, "platform": "7"},
+            "duration": "00d0%d:%02d:00" % ((arr - dep) // 3600, (arr - dep) % 3600 // 60),
+            "transfers": 1, "products": ["IC 5", "IC 1"],
+            "capacity1st": 1, "capacity2nd": sec1["journey"]["capacity2nd"],
+            "sections": [sec1, sec2],
+        })
+    return {"connections": conns}
+
+
+def demo_formation(train, stop):
+    return {"evu": "SBBP", "stop": stop, "track": "4",
+            "short": "@A,[(LK,1:11,1:12,@B,1#NF:13,WR:14,@C,2:15,2#VH;BHP:16,@D,FA:17,2:18,2#VR:19)]"}
+
+
+# ---------------------------------------------------------------- HTTP
+
+MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css",
+        ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def send_json(self, data, status=200):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_file(self, name):
+        path = os.path.normpath(os.path.join(BASE, "static", name))
+        if not path.startswith(os.path.join(BASE, "static")) or not os.path.isfile(path):
+            self.send_error(404)
+            return
+        with open(path, "rb") as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", MIME.get(os.path.splitext(path)[1], "application/octet-stream"))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0 or n > 10000:
+            return {}
+        try:
+            return json.loads(self.rfile.read(n).decode("utf-8"))
+        except Exception:
+            return {}
+
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        p = u.path
+        try:
+            if p in ("/", "/index.html"):
+                return self.send_file("board.html")
+            if p in ("/handy", "/handy/"):
+                return self.send_file("handy.html")
+            if p in ("/karte", "/karte/"):
+                return self.send_file("karte.html")
+            if p.startswith("/neu/"):
+                return self.send_file("neu.html")
+            if p == "/api/reg":
+                t = _tokens.get(q.get("token", ""))
+                if not t or t["exp"] < time.time():
+                    return self.send_json({"error": "Link abgelaufen. Karte nochmals an den Leser halten."}, 404)
+                c = cfg()
+                return self.send_json({"ok": True, "prefill": t["prefill"], "card": t["code"][-4:],
+                                       "station": c.get("station"), "quick": c.get("quick_destinations", [])})
+            if p.startswith("/static/"):
+                return self.send_file(p[len("/static/"):])
+            if p == "/api/config":
+                c = cfg()
+                return self.send_json({"station": c.get("station"), "title": c.get("title"),
+                                       "ticker": c.get("ticker", ""), "show_seconds": c.get("show_seconds", 120),
+                                       "rows": c.get("rows", 0), "quick": c.get("quick_destinations", []), "formation": bool(c.get("formation_api_key")) or DEMO,
+                                       "demo": DEMO, "wifi": {k: v for k, v in (c.get("hotspot") or {}).items()
+                                                              if k in ("ssid", "password")} or None})
+            if p == "/api/board":
+                if DEMO:
+                    return self.send_json(demo_board())
+                c = cfg()
+                url = API + "stationboard?" + urllib.parse.urlencode({"station": c.get("station", "Winterthur"),
+                                                                       "limit": 40})
+                return self.send_json(fetch_json(url, ttl=25))
+            if p == "/api/connections":
+                frm, to = q.get("from", ""), q.get("to", "")
+                if not frm or not to:
+                    return self.send_json({"error": "from/to fehlt"}, 400)
+                limit = max(1, min(int(q.get("limit", 6)), 10))
+                if DEMO:
+                    return self.send_json(demo_connections(frm, to, limit))
+                params = [("from", frm), ("to", to), ("limit", limit)]
+                for v in via_list(urllib.parse.parse_qs(u.query).get("via", [])):
+                    params.append(("via[]", v))
+                return self.send_json(fetch_json(API + "connections?" + urllib.parse.urlencode(params), ttl=30))
+            if p == "/api/locations":
+                if DEMO:
+                    names = sorted({l[2] for l in DEMO_LINES} | {"Winterthur", "Zürich HB", "Bern"})
+                    s = q.get("query", "").lower()
+                    return self.send_json({"stations": [{"name": n} for n in names if s in n.lower()][:8]})
+                url = API + "locations?" + urllib.parse.urlencode({"query": q.get("query", ""), "type": "station"})
+                return self.send_json(fetch_json(url, ttl=3600))
+            if p == "/api/formation":
+                return self.send_json(formation(q.get("train", ""), q.get("date", ""), q.get("stop", ""),
+                                                q.get("operator", "")))
+            if p == "/api/state":
+                with _lock:
+                    return self.send_json(dict(_state))
+            self.send_error(404)
+        except Exception as e:
+            self.send_json({"error": str(e)}, 502)
+
+    def do_POST(self):
+        p = urllib.parse.urlparse(self.path).path
+        body = self.read_body()
+        if p == "/api/show":
+            if not body.get("from") or not body.get("to"):
+                return self.send_json({"error": "from/to fehlt"}, 400)
+            show = {"from": str(body["from"])[:80], "to": str(body["to"])[:80],
+                    "name": str(body.get("name") or "")[:40], "via": via_list(body.get("via"))}
+            set_show(show)
+            return self.send_json({"ok": True, "show": show})
+        if p == "/api/scan":
+            code = str(body.get("code") or "")[:300]
+            now = time.time()
+            again = _last_scan["code"] == norm_code(code) and now - _last_scan["t"] < 12
+            _last_scan.update(code=norm_code(code), t=now)
+            show = resolve_scan(code)
+            if show and again and norm_code(code) in all_cards():
+                # gleiche Karte nochmals innert 12 s: Strecke ändern
+                start_register(norm_code(code), show)
+                return self.send_json({"ok": True, "register": True})
+            if show:
+                set_show(show)
+                return self.send_json({"ok": True, "show": show})
+            if len(norm_code(code)) >= 4:
+                start_register(norm_code(code), None)
+            else:
+                with _lock:
+                    _state["seq"] += 1
+                    _state["unknown"] = code
+            return self.send_json({"ok": False, "unknown": code})
+        if p == "/api/register":
+            with _lock:
+                t = _tokens.get(str(body.get("token") or ""))
+            if not t or t["exp"] < time.time():
+                return self.send_json({"error": "Link abgelaufen. Karte nochmals an den Leser halten."}, 410)
+            frm = str(body.get("from") or "").strip()[:80]
+            to = str(body.get("to") or "").strip()[:80]
+            if not frm or not to:
+                return self.send_json({"error": "Von und Nach angeben"}, 400)
+            entry = {"name": str(body.get("name") or "").strip()[:40], "from": frm, "to": to,
+                     "via": via_list(body.get("via"))}
+            save_card(t["code"], entry)
+            with _lock:
+                _tokens.pop(str(body.get("token")), None)
+            set_show(entry)
+            return self.send_json({"ok": True, "show": entry})
+        if p == "/api/clear":
+            set_show(None)
+            return self.send_json({"ok": True})
+        self.send_error(404)
+
+
+def main():
+    port = int(cfg().get("port", 8080))
+    srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    print(f"Abfahrtstafel läuft auf http://localhost:{port}/  (Handy: /handy){'  [DEMO]' if DEMO else ''}")
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

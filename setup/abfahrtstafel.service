@@ -1,0 +1,14 @@
+[Unit]
+Description=Werkstatt-Abfahrtstafel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/abfahrtstafel
+ExecStart=/usr/bin/python3 /home/pi/abfahrtstafel/server.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
