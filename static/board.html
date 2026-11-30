@@ -21,7 +21,8 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   [hidden] { display: none !important; }
   html, body { height: 100%; background: var(--blue); color: var(--white); overflow: hidden;
-    font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; cursor: none; }
+    font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; }
+  body.nocursor, body.nocursor * { cursor: none !important; }
 
   /* ------------ Kopfzeile mit Uhren ------------- */
   #top { position: relative; z-index: 22; display: flex; align-items: center; gap: 1.6vw; padding: 1vh 2vw; background: var(--blue-dark); }
@@ -46,10 +47,17 @@
   /* ------------ Tafel ------------- */
   body { display: flex; flex-direction: column; }
   #board { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .head, .row { display: grid; grid-template-columns: 6.6vw 6.8vw 1fr 4.6vw 5.4vw 15vw; align-items: center; column-gap: .9vw; padding: 0 1.4vw; }
+  .head, .row { display: grid; grid-template-columns: 6.6vw 6.8vw 1fr 5vw 15vw; align-items: center; column-gap: .9vw; padding: 0 1.4vw; }
   .head { background: var(--head); color: var(--blue); font-size: 2.2vh; font-weight: 700; padding-top: .5vh; padding-bottom: .5vh; }
   .head .pl, .row .pl { text-align: right; }
-  #rows { flex: 1; overflow: hidden; min-height: 0; }
+  #rows { flex: 1; overflow: hidden; min-height: 0; display: flex; gap: .5vw; background: var(--blue-dark); }
+  .col { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--blue); }
+  .colrows { flex: 1; min-height: 0; overflow: hidden; }
+  .head .pg { text-align: right; font-weight: 400; }
+  /* zwei Spalten: etwas schmalere Zeilen */
+  .cols .head, .cols .row { grid-template-columns: 5.2vw 5.4vw 1fr 3.2vw 7.4vw; column-gap: .6vw; padding: 0 1vw; }
+  .cols .row { font-size: calc(var(--row-h) * .46); }
+  .cols .row .to .via { font-size: .8em; }
   .row { min-height: var(--row-h); border-bottom: 1px solid var(--line); font-size: calc(var(--row-h) * .5); padding-top: .4vh; padding-bottom: .4vh; }
   .row .t { font-weight: 700; font-variant-numeric: tabular-nums; }
   .row .to { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -72,51 +80,54 @@
   .badge.fern i { font-weight: 800; font-style: italic; letter-spacing: -.04em; }
   .badge.bus { background: #6b78d8; color: var(--white); }
 
-  .ticker { background: var(--white); color: var(--blue-dark); font-size: 2.2vh; font-weight: 700;
-    padding: .5vh 2vw; white-space: nowrap; overflow: hidden; }
-  .ticker span { display: inline-block; padding-left: 100%; animation: tick 30s linear infinite; }
-  @keyframes tick { to { transform: translateX(-100%); } }
   .status { position: fixed; top: .3vh; right: 1vw; font-size: 1.4vh; color: #8a90c0; z-index: 25; }
   .toast { position: fixed; left: 50%; bottom: 6vh; transform: translateX(-50%); background: var(--white); color: var(--blue-dark);
     font-size: 2.8vh; font-weight: 700; padding: 1.4vh 2.4vw; border-radius: 1vh; box-shadow: 0 1vh 4vh rgba(0,0,0,.4); display: none; z-index: 30; }
 
   /* ------------ Zugformation (Tafel unten) ------------- */
-  .fpanel { display: grid; grid-template-columns: 24vw 1fr; gap: 1.6vw; align-items: end; padding: 1.4vh 1.4vw 1.2vh; border-top: .35vh solid var(--white); background: var(--blue); }
-  .fpanel[hidden] { display: none; }
-  .fpanel .fl { align-self: center; }
-  .fpanel .fl .line1 { display: flex; align-items: center; gap: 1vw; font-size: 4.6vh; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .fpanel .fl .dest { font-size: 5vh; font-weight: 700; line-height: 1.1; margin-top: .4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .fpanel .fl .gl { font-size: 2.4vh; color: var(--grey); margin-top: .6vh; }
-  .fpanel .fl .gl b { color: var(--white); font-size: 3vh; }
-  .fpanel .fl .dots { margin-top: .8vh; display: flex; gap: .5vw; }
-  .fpanel .fl .dots i { width: 1vh; height: 1vh; border-radius: 50%; border: .2vh solid var(--white); }
-  .fpanel .fl .dots i.on { background: var(--white); }
-
   /* Wagenreihung: Sektoren-Lineal + Wagen */
-  .wr { --car: 4.6vh; color: var(--blue-dark); }
-  .wr .strip { display: flex; align-items: flex-end; background: #eceef4; border-radius: .6vh; padding: .6vh 1vw 1vh; gap: 0; overflow: hidden; }
-  .wr .dir { align-self: flex-end; font-size: calc(var(--car) * .8); font-weight: 700; color: var(--blue); margin-right: .8vw; line-height: var(--car); }
-  .wr .sg { position: relative; display: flex; flex-direction: column; border-left: .25vh solid #6a6f9a; padding-left: .3vw; margin-left: .3vw; }
-  .wr .sg:first-of-type { margin-left: 0; }
-  .wr .sl { font-size: calc(var(--car) * .62); font-weight: 700; color: var(--blue-dark); line-height: 1.1; padding-left: .2vw; }
-  .wr .cars { display: flex; gap: .3vw; align-items: flex-end; }
+  .wr { --car: 5vh; color: var(--blue-dark); }
+  .wr .strip { display: flex; align-items: flex-end; background: #eceef4; border-radius: .8vh; padding: .8vh 1.2vw 1.2vh; overflow: hidden; }
+  .wr .sg { display: flex; flex-direction: column; padding-left: .4vw; margin-left: .4vw; }
+  .wr.sek .sg { border-left: .25vh solid #8c90b4; }
+  .wr .sg:first-child { margin-left: 0; }
+  .wr .sl { font-size: calc(var(--car) * .6); font-weight: 700; line-height: 1.15; min-height: 1.15em; }
+  .wr .cars { display: flex; gap: .35vw; align-items: flex-end; }
   .wr .car { display: flex; flex-direction: column; align-items: center; }
-  .wr .car.gap { margin-left: 1.1vw; }
-  .wr .cn { font-size: calc(var(--car) * .38); font-weight: 700; line-height: 1.3; min-height: 1.3em; color: var(--blue-dark); }
-  .wr .cb { position: relative; width: calc(var(--car) * 1.25); height: var(--car); background: var(--blue); color: #fff; border-radius: .5vh;
-    display: flex; align-items: center; justify-content: center; gap: .1vw; font-weight: 700; font-size: calc(var(--car) * .55); overflow: hidden; }
-  .wr .cb svg { width: 62%; height: 62%; }
-  .wr .cb.multi svg { width: 44%; height: 44%; }
-  .wr .cb.k1 { background: #fff; color: var(--blue); border: .3vh solid var(--blue); }
-  .wr .cb.k1::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 18%; background: var(--yellow); }
-  .wr .cb.loco { background: #8b8fae; border-radius: calc(var(--car) * .45) .5vh .5vh calc(var(--car) * .45); width: calc(var(--car) * 1.05); }
-  .wr .cb.loco.right { border-radius: .5vh calc(var(--car) * .45) calc(var(--car) * .45) .5vh; }
-  .wr .cb.closed { background: repeating-linear-gradient(45deg, #b9bcd0 0 .5vh, #d6d8e4 .5vh 1vh); color: #555; border: none; }
-  .wr .cb .k { position: absolute; left: .3vh; bottom: 0; font-size: calc(var(--car) * .3); line-height: 1.2; }
-  .wr .sum { margin-top: .8vh; font-size: 2vh; color: var(--grey); display: flex; flex-wrap: wrap; gap: .4vh 1.4vw; }
+  .wr .car.gap { margin-left: 1.4vw; }
+  .wr .cn { font-size: calc(var(--car) * .36); font-weight: 700; line-height: 1.35; min-height: 1.35em; color: #4a4f80; }
+  .wr .cb { position: relative; width: calc(var(--car) * 1.45); height: var(--car); background: var(--blue); color: #fff; border-radius: .6vh;
+    display: flex; align-items: center; justify-content: center; gap: 4%; font-weight: 700; font-size: calc(var(--car) * .56); }
+  .wr .cb svg { width: 40%; height: 64%; }
+  .wr .cb.k1 { background: #fff; color: var(--blue); box-shadow: inset 0 0 0 .3vh var(--blue); }
+  .wr .cb.k1::before { content: ""; position: absolute; left: .3vh; right: .3vh; top: .3vh; height: 16%; background: var(--yellow); border-radius: .3vh .3vh 0 0; }
+  .wr .cb.other { background: #c3c6da; color: #4a4f80; }
+  .wr .cb.loco { background: none; width: calc(var(--car) * 1.3); }
+  .wr .cb.loco svg { width: 100%; height: 100%; }
+  .wr .cb.closed { background: repeating-linear-gradient(45deg, #b9bcd0 0 .5vh, #d6d8e4 .5vh 1vh); box-shadow: none; }
+  .wr .cb.closed::before { display: none; }
+  .wr .cb .k { position: absolute; right: .4vh; bottom: .1vh; font-size: calc(var(--car) * .28); line-height: 1.2; opacity: .85; }
+  .wr .sum { margin-top: 1vh; font-size: 2.2vh; color: var(--grey); display: flex; flex-wrap: wrap; gap: .4vh 1.6vw; }
   .wr .sum b { color: var(--white); }
   .wr .sum .ex { color: var(--yellow); }
-  .wr.small { --car: 3.6vh; }
+  .wr.small { --car: 4vh; }
+
+  /* ------------ Detail einer Abfahrt (antippen) ------------- */
+  .row { cursor: pointer; }
+  #detail { position: fixed; left: 0; right: 0; bottom: 0; top: var(--top-h, 14vh); background: var(--blue); display: none; flex-direction: column; z-index: 21; }
+  #detail.on { display: flex; }
+  .dhead { display: flex; align-items: center; gap: 2vw; padding: 3vh 3vw 1vh; font-size: 6vh; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dhead .badge { font-size: 4.6vh; }
+  .dhead .dest { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dhead .gl { font-size: 3vh; color: var(--grey); font-weight: 400; text-align: right; }
+  .dhead .gl b { display: block; font-size: 7vh; color: var(--white); line-height: 1; }
+  .dvia { padding: 0 3vw 2vh; font-size: 2.6vh; color: var(--via); line-height: 1.5; }
+  .dvia span { white-space: nowrap; margin-right: 1.6vw; }
+  .dvia span b { color: var(--white); font-variant-numeric: tabular-nums; margin-right: .4vw; }
+  .dstat { padding: 0 3vw 2vh; font-size: 3vh; }
+  .dform { padding: 1vh 3vw; }
+  .dform .err { font-size: 2.4vh; }
+  .dhint { margin-top: auto; font-size: 1.8vh; color: var(--grey); padding: 0 3vw 1.4vh; }
 
   /* ------------ Meine Verbindung ------------- */
   #mine { position: fixed; left: 0; right: 0; bottom: 0; top: var(--top-h, 14vh); background: var(--blue); display: none; flex-direction: column; z-index: 20; }
@@ -140,7 +151,15 @@
   .sechead { display: flex; align-items: center; gap: 1vw; font-size: 2.6vh; margin-bottom: .8vh; flex-wrap: wrap; }
   .sechead .dir { font-weight: 700; }
   .sechead .occ { margin-left: auto; }
-  .secform { margin: .4vh 0 1.2vh 1vw; }
+  .secform { margin: 1.4vh 0 0; }
+  .legs { display: grid; gap: 1.2vh; margin-top: 1vh; }
+  .leg { display: grid; grid-template-columns: 7vw 9vw 1fr auto; align-items: center; gap: 1vw; font-size: 2.8vh; }
+  .leg .lt { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .leg .lg { color: var(--grey); }
+  .leg .lg b { color: var(--white); }
+  .leg .lf b { font-weight: 700; }
+  .leg .lf small { color: var(--grey); font-size: .8em; margin-left: .5em; }
+  .legx { font-size: 2.2vh; color: var(--grey); padding-left: 8vw; }
   .stops { list-style: none; border-left: .5vh solid var(--white); margin-left: 1vw; padding-left: 1.2vw; }
   .stops li { font-size: 2.2vh; padding: .25vh 0; display: grid; grid-template-columns: 8.5vw 1fr auto; gap: 1vw; position: relative; }
   .stops li::before { content: ""; position: absolute; left: calc(-1.2vw - .75vh); top: 1.1vh; width: 1vh; height: 1vh; background: var(--white); border-radius: 50%; }
@@ -198,10 +217,13 @@
       <path d="M27 8 15 26h9l-4 14 13-19h-9l5-13z" fill="#fff"/></svg>
     <div id="stoerungText"></div>
   </div>
-  <div class="head"><div></div><div>Abfahrt</div><div>Nach</div><div class="pl">Gleis</div><div>Sektor</div><div>Hinweis</div></div>
   <div id="rows"></div>
-  <div class="fpanel" id="fpanel" hidden></div>
-  <div class="ticker" id="ticker" hidden><span id="tickerText"></span></div>
+</div>
+
+<div id="detail">
+  <div class="timer" id="dTimer"></div>
+  <div id="dBody"></div>
+  <div class="dhint">Antippen oder Esc schliesst · schliesst automatisch</div>
 </div>
 
 <div id="mine">
@@ -212,9 +234,9 @@
   <div class="timer" id="timer"></div>
   <div class="mbody">
     <div class="card" id="mNext"><h3>Nächste Verbindung</h3><div class="err">Lade …</div></div>
-    <div class="card"><h3>Spätere Verbindungen</h3><ul class="later" id="mLater"></ul></div>
+    <div class="card"><h3>Danach</h3><ul class="later" id="mLater"></ul></div>
   </div>
-  <div class="hint">Esc oder neuer Scan schliesst die Ansicht · Strecke ändern: gleiche Karte gleich nochmals hinhalten</div>
+  <div class="hint">Schliesst automatisch · Antippen oder Esc schliesst sofort · Strecke ändern: Karte 2× hinhalten</div>
 </div>
 
 <div id="reg">
@@ -242,7 +264,8 @@
 
 <script>
 const $ = s => document.querySelector(s);
-let CFG = { show_seconds: 120 };
+let CFG = { glance_seconds: 15 };
+const glanceMs = () => Math.max(5, Math.min(60, +CFG.glance_seconds || 15)) * 1000;
 let boardData = null;
 let lastSeq = null;
 let mineTimer = null, mineUntil = 0, mineShow = null;
@@ -307,13 +330,18 @@ function tickClock() {
   $("#date").textContent = d.toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   if (mineShow) {
     const left = Math.max(0, mineUntil - Date.now());
-    $("#timer").style.transform = `scaleX(${left / (CFG.show_seconds * 1000)})`;
+    $("#timer").style.transform = `scaleX(${left / glanceMs()})`;
     if (!left) closeMine();
+  }
+  if (detailUntil) {
+    const left = Math.max(0, detailUntil - Date.now());
+    $("#dTimer").style.transform = `scaleX(${left / glanceMs()})`;
+    if (!left) closeDetail();
   }
 }
 
 /* ---------------- Tafel ---------------- */
-let featIdx = 0, featList = [], lastFeatKey = "";
+let shown = [];  // aktuell sichtbare Abfahrten (für Antippen)
 function upcoming() {
   const now = Date.now() / 1000;
   return (boardData && boardData.stationboard || []).filter(d => {
@@ -321,7 +349,7 @@ function upcoming() {
     return (s.departureTimestamp + (s.delay || 0) * 60) > now - 30;
   });
 }
-function rowHtml(d, feat) {
+function rowHtml(d, idx) {
   const s = d.stop;
   const p = plat(s);
   const cxl = isCancelled(d);
@@ -332,28 +360,56 @@ function rowHtml(d, feat) {
   else if (s.delay > 0) note = `ca. +${s.delay}'`;
   let info = d.info || "";
   if (!info && p.changed) info = `Gleisänderung: Abfahrt heute auf Gleis ${p.text}`;
-  const sek = sectorCache[formKey(d)] || "";
-  return `<div class="row${cxl ? " cxl" : ""}${feat ? " feat" : ""}">
+  return `<div class="row${cxl ? " cxl" : ""}" data-i="${idx}">
     <div class="ln">${lineOf(d)}</div>
     <div class="t">${hm(s.departureTimestamp)}</div>
     <div class="to"><b>${esc(d.to)}</b>${via.length ? `<span class="via">via${via.map(v => `<span>${esc(v)}</span>`).join("")}</span>` : ""}</div>
     <div class="pl ${p.changed ? "changed" : ""}">${esc(p.text)}</div>
-    <div class="sek">${esc(sek)}</div>
     <div class="note">${note}</div>
     ${info ? `<div class="info">${esc(info)}</div>` : ""}
   </div>`;
 }
+// Layout: "list" (eine Liste), "columns" (zwei Spalten), "pages" (Seiten blättern alle 10 s)
+// in config.json "layout" setzen oder zum Ausprobieren http://localhost:8080/?layout=columns
+let page = 0;
+function layout() { const l = String(CFG.layout || "list").toLowerCase(); return ["columns", "pages"].includes(l) ? l : "list"; }
+const HEAD = pg => `<div class="head"><div></div><div>Abfahrt</div><div>Nach</div><div class="pl">Gleis</div><div class="${pg ? "pg" : ""}">${pg || "Hinweis"}</div></div>`;
+function fill(colrows, items, from) {
+  // so viele Zeilen ab "from" einfüllen, wie ganz Platz haben; gibt die Anzahl zurück
+  colrows.innerHTML = items.slice(from).map((d, k) => rowHtml(d, from + k)).join("");
+  const limit = colrows.getBoundingClientRect().bottom;
+  let n = 0;
+  [...colrows.children].forEach(r => { if (r.getBoundingClientRect().bottom > limit + 1) r.remove(); else n++; });
+  return n;
+}
 function renderBoard() {
   if (!boardData) return;
-  const list = upcoming();
-  const feat = featList[featIdx % (featList.length || 1)];
   const box = $("#rows");
-  const max = CFG.rows > 0 ? CFG.rows : 30;
-  box.innerHTML = list.slice(0, max).map(d => rowHtml(d, feat && formKey(d) === formKey(feat))).join("");
-  // nur so viele Zeilen zeigen, wie ganz Platz haben
-  const rows = [...box.children];
-  const limit = box.getBoundingClientRect().bottom;
-  rows.forEach(r => { if (r.getBoundingClientRect().bottom > limit + 1) r.remove(); });
+  const max = CFG.rows > 0 ? CFG.rows : 40;
+  shown = upcoming().slice(0, max);
+  const L = layout();
+  box.classList.toggle("cols", L === "columns");
+  if (L === "columns") {
+    box.innerHTML = `<div class="col">${HEAD()}<div class="colrows"></div></div><div class="col">${HEAD()}<div class="colrows"></div></div>`;
+    const [a, b] = box.querySelectorAll(".colrows");
+    const n = fill(a, shown, 0);
+    fill(b, shown, n);
+    return;
+  }
+  box.innerHTML = `<div class="col">${HEAD(L === "pages" ? " " : "")}<div class="colrows"></div></div>`;
+  const rows = box.querySelector(".colrows");
+  if (L !== "pages") { fill(rows, shown, 0); return; }
+  // Seiten: zuerst ausrechnen, wo jede Seite beginnt (max. 3 Seiten)
+  const starts = [0];
+  while (starts.length < 3) {
+    const n = fill(rows, shown, starts[starts.length - 1]);
+    const next = starts[starts.length - 1] + n;
+    if (!n || next >= shown.length) break;
+    starts.push(next);
+  }
+  const p = page % starts.length;
+  fill(rows, shown, starts[p]);
+  box.querySelector(".pg").textContent = starts.length > 1 ? `Hinweis · Seite ${p + 1}/${starts.length}` : "Hinweis";
 }
 async function loadBoard() {
   try {
@@ -363,9 +419,8 @@ async function loadBoard() {
   } catch (e) {
     $("#status").textContent = "Keine Verbindung zur Fahrplan-API (" + e.message + ") – nächster Versuch läuft";
   }
-  pickFeatured();
-  renderBoard();
   updateStoerung();
+  renderBoard();
 }
 function updateStoerung() {
   let txt = CFG.stoerung || "";
@@ -389,28 +444,49 @@ const ICON = {
   bett: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6v13M3 15h18v4M8 15v-3.5h13V15"/><circle cx="6" cy="11.5" r="1.8"/></svg>',
 };
 function parseFormation(str) {
-  // Format der API (formationShortString), z.B. "@A,[(LK,1#BZ:1,1:2,@B,WR:3,2#VH;BHP:4)]"
-  // @X = ab hier Sektor X, [ ] = Zugteil, Typ:Nummer, #Attribute; Präfix "-" = geschlossen
+  // Format der API (formationShortString), z.B. "@A,[(LK,1:1#BHP;BZ;NF,1:2#NF,@B,2:4#NF,FA):9#VH;NF]"
+  // Fahrzeug = Typ:Nummer#Attribute · @X = Sektor X · [ ] = Zugteil · ( ) = Durchgang · Präfix "-" = geschlossen
   const cars = [];
   let sector = "", newPart = false;
   for (let raw of String(str || "").split(",")) {
     let tok = raw.trim();
-    if (tok.includes("[")) newPart = cars.length > 0;
-    tok = tok.replace(/[\[\]\(\)\{\}]/g, "").trim();
-    const m = tok.match(/^@([A-Z])(.*)$/);
-    if (m) { sector = m[1]; tok = m[2].trim(); }
+    if (tok.includes("[") && cars.length) newPart = true;
+    tok = tok.replace(/[\[\]\(\)\{\}\s]/g, "");
+    const lead = tok.match(/^@([A-Z])/);
+    if (lead) { sector = lead[1]; tok = tok.slice(2); }
+    const trail = tok.match(/@([A-Z])$/);
+    if (trail) { sector = trail[1]; tok = tok.slice(0, -2); }
+    tok = tok.replace(/@[A-Z]/g, "");
     if (!tok) continue;
     let closed = tok.startsWith("-");
     tok = tok.replace(/^[-><=%]+/, "");
-    let [typ, num] = tok.split(":");
     let attrs = [];
-    if (typ.includes("#")) { const p = typ.split("#"); typ = p[0]; attrs = (p[1] || "").split(";"); }
-    if (typ === "F") continue;              // fiktives Fahrzeug (Platzhalter)
-    if (typ === "X") closed = true;         // abgestellt
-    cars.push({ typ, num: num || "", attrs, sector, closed, gap: newPart });
+    const h = tok.indexOf("#");
+    if (h >= 0) {
+      // Attribute stehen hinter "#", entweder nach der Nummer (Typ:Nr#A;B) oder davor (Typ#A;B:Nr)
+      let rest = tok.slice(h + 1);
+      tok = tok.slice(0, h);
+      const c = rest.indexOf(":");
+      if (c >= 0) { tok += rest.slice(c); rest = rest.slice(0, c); }
+      attrs = rest.split(";").filter(Boolean);
+    }
+    let [typ, num] = tok.split(":");
+    typ = (typ || "").toUpperCase();
+    num = (num || "").replace(/[^0-9A-Za-z]/g, "");
+    if (typ === "F") { newPart = newPart; continue; }   // fiktives Fahrzeug (Platzhalter)
+    if (typ === "X") closed = true;                       // abgestellt
+    cars.push({ typ, num, attrs, sector, closed, gap: newPart });
     newPart = false;
   }
   return cars;
+}
+const LOCO = '<svg viewBox="0 0 52 36"><path d="M8 4h40a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V16C1 9 4 4 8 4z" fill="#8c90b4"/><rect x="7" y="9" width="9" height="7" rx="1.5" fill="#eceef4"/><rect x="21" y="9" width="11" height="7" rx="1.5" fill="#eceef4"/><rect x="36" y="9" width="11" height="7" rx="1.5" fill="#eceef4"/></svg>';
+function klass(t) {
+  if (/^(LK|TK)$/.test(t)) return "loco";
+  if (t === "12" || t === "21") return "12";
+  if (/^1/.test(t) || t === "W1") return "1";
+  if (/^2/.test(t) || t === "FA" || t === "W2" || t === "CC" || t === "WL") return "2";
+  return "";
 }
 function carIcons(c) {
   const a = c.attrs, t = c.typ, out = [];
@@ -431,53 +507,47 @@ function sectorRange(list) {
 function renderWagen(f, opts = {}) {
   const cars = parseFormation(f.short);
   if (!cars.length) return "";
+  const hasSek = cars.some(c => c.sector);
   const groups = [];
-  cars.forEach((c, i) => {
+  cars.forEach(c => {
     if (!groups.length || c.sector !== groups[groups.length - 1].sector) groups.push({ sector: c.sector, cars: [] });
-    c.locoRight = c.typ === "LK" && i === cars.length - 1;
     groups[groups.length - 1].cars.push(c);
   });
-  const strip = groups.map(g => `<div class="sg"><div class="sl">${esc(g.sector || "")}&nbsp;</div><div class="cars">${g.cars.map(c => {
-    const loco = /^(LK|TK)$/.test(c.typ);
-    const k1 = /1/.test(c.typ) && !/2/.test(c.typ);
-    const mixed = /1/.test(c.typ) && /2/.test(c.typ);
-    let inner = "";
-    if (!loco) {
-      const ic = carIcons(c).slice(0, 2);
-      inner = ic.length ? ic.map(n => ICON[n]).join("") : (k1 ? "1" : mixed ? "1|2" : /2/.test(c.typ) ? "2" : "");
-      if (ic.length && (k1 || mixed)) inner += `<span class="k">${k1 ? "1" : "1|2"}</span>`;
-      if (c.closed) inner = "";
-      var multi = ic.length > 1;
-    }
-    const cls = ["cb", loco ? "loco" : "", c.locoRight ? "right" : "", k1 && !c.closed ? "k1" : "", c.closed ? "closed" : "", multi ? "multi" : ""].join(" ");
-    return `<div class="car${c.gap ? " gap" : ""}"><div class="cn">${esc(loco ? "" : c.num)}</div><div class="${cls}">${inner}</div></div>`;
+  const strip = groups.map(g => `<div class="sg">${hasSek ? `<div class="sl">${esc(g.sector)}</div>` : ""}<div class="cars">${g.cars.map(c => {
+    const k = klass(c.typ);
+    if (k === "loco") return `<div class="car${c.gap ? " gap" : ""}"><div class="cn"></div><div class="cb loco">${LOCO}</div></div>`;
+    const ic = c.closed ? [] : carIcons(c).slice(0, 2);
+    let inner = ic.length ? ic.map(n => ICON[n]).join("") + (k ? `<span class="k">${k === "12" ? "1|2" : k}</span>` : "")
+                          : (k === "12" ? "1|2" : k);
+    if (c.closed) inner = "";
+    const cls = ["cb", k === "1" && !c.closed ? "k1" : "", !k && !ic.length ? "other" : "", c.closed ? "closed" : ""].join(" ");
+    return `<div class="car${c.gap ? " gap" : ""}"><div class="cn">${esc(c.num)}</div><div class="${cls}">${inner}</div></div>`;
   }).join("")}</div></div>`).join("");
-  const real = cars.filter(c => !/^(LK|TK)$/.test(c.typ) && !c.closed);
+  const real = cars.filter(c => klass(c.typ) !== "loco" && !c.closed);
   const bits = [];
-  bits.push(`Zug hält in Sektor <b>${sectorRange(cars.map(c => c.sector))}</b>`);
-  const k1 = sectorRange(real.filter(c => /1/.test(c.typ)).map(c => c.sector));
-  if (k1) bits.push(`1. Klasse <b>${k1}</b>`);
-  const v = sectorRange(real.filter(c => carIcons(c).includes("velo")).map(c => c.sector));
-  if (v) bits.push(`Velo <b>${v}</b>`);
-  const r = sectorRange(real.filter(c => carIcons(c).includes("rolli")).map(c => c.sector));
-  if (r) bits.push(`Rollstuhl <b>${r}</b>`);
-  const w = sectorRange(real.filter(c => carIcons(c).includes("resto")).map(c => c.sector));
-  if (w) bits.push(`Restaurant <b>${w}</b>`);
+  if (hasSek) {
+    bits.push(`Zug hält in Sektor <b>${sectorRange(cars.map(c => c.sector))}</b>`);
+    const add = (label, test) => { const r = sectorRange(real.filter(test).map(c => c.sector)); if (r) bits.push(`${label} <b>${r}</b>`); };
+    add("1. Klasse", c => /1/.test(klass(c.typ)));
+    add("Velo", c => carIcons(c).includes("velo"));
+    add("Rollstuhl", c => carIcons(c).includes("rolli"));
+    add("Familie", c => carIcons(c).includes("familie"));
+    add("Restaurant", c => carIcons(c).includes("resto"));
+  }
   if (f.example) bits.push(`<span class="ex">Beispiel-Reihung · ${esc(f.reason || "")}</span>`);
-  return `<div class="wr${opts.small ? " small" : ""}"><div class="strip">${opts.arrow === false ? "" : '<div class="dir">←</div>'}${strip}</div><div class="sum">${bits.map(b => `<span>${b}</span>`).join("")}</div></div>`;
+  return `<div class="wr${opts.small ? " small" : ""}${hasSek ? " sek" : ""}"><div class="strip">${strip}</div>${bits.length ? `<div class="sum">${bits.map(b => `<span>${b}</span>`).join("")}</div>` : ""}</div>`;
 }
 const formCache = {};   // key -> {t, f}
-const sectorCache = {}; // key -> "B–E" (für Spalte Sektor)
 function formKey(j) { return (j.category || "") + (j.name || "") + "|" + (j.stop ? j.stop.departureTimestamp : ""); }
 function isoDate(ts) {
   const d = new Date(ts * 1000);
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
-async function getFormation(j, ts, stop) {
+async function getFormation(j, ts, stop, uic) {
   const key = (j.category || "") + "|" + trainNumber(j) + "|" + ts + "|" + stop;
   const hit = formCache[key];
   if (hit && Date.now() - hit.t < 120000) return hit.f;
-  const q = new URLSearchParams({ train: trainNumber(j), date: isoDate(ts), operator: j.operator || "", stop, category: j.category || "" });
+  const q = new URLSearchParams({ train: trainNumber(j), date: isoDate(ts), operator: j.operator || "", stop, uic: uic || "", category: j.category || "" });
   const f = await getJSON("/api/formation?" + q);
   formCache[key] = { t: Date.now(), f };
   return f;
@@ -485,37 +555,51 @@ async function getFormation(j, ts, stop) {
 async function loadFormation(el, sec) {
   if (!el) return;
   try {
-    const f = await getFormation(sec.journey, sec.departure.departureTimestamp, sec.departure.station.name);
+    const st = sec.departure.station;
+    const f = await getFormation(sec.journey, sec.departure.departureTimestamp, st.name, st.id);
     if (f.short) el.innerHTML = renderWagen(f, { small: true });
   } catch (e) { /* Formation ist optional */ }
 }
 
-/* Tafel unten: Formation der nächsten Züge, wechselt alle 15 s */
-function pickFeatured() {
-  featList = upcoming().filter(d => !isCancelled(d) && !BUS.test(d.category || "")).slice(0, 3);
+/* ---------------- Detail einer Abfahrt (Zeile antippen) ---------------- */
+let detailUntil = 0, detailSeq = 0;
+async function openDetail(d) {
+  const my = ++detailSeq;
+  closeMine();
+  const s = d.stop, p = plat(s), cxl = isCancelled(d);
+  const stops = (d.passList || []).slice(1).filter(x => x.station && x.station.name);
+  let stat = cxl ? `<span class="late" style="color:#ff8080">Fällt aus</span>` : s.delay > 0 ? `<span class="late">ca. +${s.delay}' später</span>` : `<span class="ok">pünktlich</span>`;
+  if (d.info) stat += ` <span class="late" style="font-weight:400">· ${esc(d.info)}</span>`;
+  $("#dBody").innerHTML = `<div class="dhead">${lineOf(d)}<span>${hm(s.departureTimestamp)}</span><span class="dest">${esc(d.to)}</span>
+      <span class="gl">Gleis<b class="${p.changed ? "late" : ""}">${esc(p.text) || "–"}</b></span></div>
+    <div class="dstat">${stat}</div>
+    <div class="dvia">${stops.map(x => `<span><b>${x.arrivalTimestamp ? hm(x.arrivalTimestamp) : ""}</b>${esc(x.station.name)}</span>`).join("")}</div>
+    <div class="dform" id="dForm"><div class="err">Wagenreihung wird geladen …</div></div>`;
+  document.documentElement.style.setProperty("--top-h", $("#top").offsetHeight + "px");
+  $("#detail").classList.add("on");
+  detailUntil = Date.now() + glanceMs();
+  try {
+    const st = (boardData && boardData.station) || {};
+    const f = await getFormation(d, s.departureTimestamp, st.name || CFG.station || "", st.id);
+    if (my !== detailSeq) return;
+    $("#dForm").innerHTML = renderWagen(f) || `<div class="err">Keine Wagenreihung verfügbar</div>`;
+  } catch (e) {
+    if (my === detailSeq) $("#dForm").innerHTML = `<div class="err">Keine Wagenreihung verfügbar</div>`;
+  }
 }
-async function renderFeatured() {
-  const box = $("#fpanel");
-  if (CFG.formation_panel === false || !featList.length) { box.hidden = true; return; }
-  const d = featList[featIdx % featList.length];
-  const key = formKey(d);
-  let f;
-  try { f = await getFormation(d, d.stop.departureTimestamp, (boardData.station && boardData.station.name) || CFG.station || ""); }
-  catch (e) { box.hidden = true; return; }
-  const cars = parseFormation(f.short);
-  sectorCache[key] = (f.example && !CFG.demo) ? "" : sectorRange(cars.map(c => c.sector));
-  const p = plat(d.stop);
-  box.innerHTML = `<div class="fl">
-      <div class="line1">${lineOf(d)}<span>${hm(d.stop.departureTimestamp)}</span>${d.stop.delay > 0 ? `<span class="late" style="font-size:.7em">ca. +${d.stop.delay}'</span>` : ""}</div>
-      <div class="dest">${esc(d.to)}</div>
-      <div class="gl">Gleis <b>${esc(p.text)}</b>${sectorCache[key] ? ` · Sektor <b>${esc(sectorCache[key])}</b>` : ""}</div>
-      <div class="dots">${featList.map((_, i) => `<i class="${i === featIdx % featList.length ? "on" : ""}"></i>`).join("")}</div>
-    </div>
-    <div>${renderWagen(f)}</div>`;
-  box.hidden = false;
-  if (key !== lastFeatKey) { lastFeatKey = key; renderBoard(); }
-}
-function nextFeatured() { featIdx = (featIdx + 1) % Math.max(1, featList.length); renderFeatured().then(renderBoard); }
+function closeDetail() { detailUntil = 0; detailSeq++; $("#detail").classList.remove("on"); }
+document.addEventListener("click", e => {
+  if ($("#detail").classList.contains("on")) { closeDetail(); return; }
+  if ($("#mine").classList.contains("on")) { closeMine(); fetch("/api/clear", { method: "POST" }); return; }
+  const r = e.target.closest(".row");
+  if (r && shown[+r.dataset.i]) openDetail(shown[+r.dataset.i]);
+});
+/* Mauszeiger nur zeigen, wenn die Maus bewegt wird */
+let curT = null;
+document.addEventListener("mousemove", () => {
+  document.body.classList.remove("nocursor");
+  clearTimeout(curT); curT = setTimeout(() => document.body.classList.add("nocursor"), 3000);
+});
 
 /* ---------------- Auslastung ---------------- */
 const PERSON = '<svg viewBox="0 0 10 20"><circle cx="5" cy="4" r="3.2" fill="currentColor"/><path d="M1 20V11a4 4 0 0 1 8 0v9z" fill="currentColor"/></svg>';
@@ -561,24 +645,27 @@ function renderNext(c, show) {
   const status = (dep.delay > 0 || totalLate > 0)
     ? `<span class="late">Abfahrt ${dep.delay > 0 ? "+" + dep.delay + "'" : "pünktlich"} · Ankunft ${totalLate > 0 ? "+" + totalLate + "'" : "pünktlich"}</span>`
     : `<span class="ok">pünktlich</span>`;
-  let html = `<h3>Nächste Verbindung</h3>
+  const mins = Math.round((dep.departureTimestamp + (dep.delay || 0) * 60 - Date.now() / 1000) / 60);
+  let html = `<h3>Nächste Verbindung${mins >= 0 ? ` · in ${mins} min` : ""}</h3>
     <div class="sum2"><span class="big">${hm(dep.departureTimestamp)}</span><span class="arr">→ ${hm(arr.arrivalTimestamp)}</span>
-    <span class="meta">${durationText(c.duration)} · ${c.transfers ? c.transfers + "× umsteigen" : "direkt"} · Gleis ${esc(p.text)}${p.changed ? ' <span class="late">(geändert)</span>' : ""}</span>
-    ${status}</div><div class="sections">`;
+    <span class="meta">Gleis <b style="color:#fff;font-size:1.3em">${esc(p.text)}</b>${p.changed ? ' <span class="late">(geändert)</span>' : ""} · ${durationText(c.duration)} · ${c.transfers ? c.transfers + "× umsteigen" : "direkt"}</span>
+    ${status}</div><div class="legs">`;
+  let firstTrain = -1;
   c.sections.forEach((s, i) => {
     if (!s.journey) {
       const w = s.walk && s.walk.duration ? Math.round(s.walk.duration / 60) : "";
-      html += `<div class="walk">🚶 ${w ? w + " min " : ""}Fussweg zu ${esc(s.arrival.station.name)}</div>`;
+      html += `<div class="legx">Fussweg ${w ? w + " min " : ""}zu ${esc(s.arrival.station.name)}</div>`;
       return;
     }
-    html += `<div class="sec"><div class="sechead">${lineOf(s.journey)}<span class="dir">Richtung ${esc(s.journey.to)}</span>
-      ${occ(s.journey.capacity2nd, "2. Kl.")}${occ(s.journey.capacity1st, "1. Kl.")}</div>
-      <div class="secform" data-form="${i}"></div>
-      <ol class="stops">${stopRows(s)}</ol></div>`;
+    if (firstTrain < 0) firstTrain = i;
+    const sp = plat(s.departure);
+    html += `<div class="leg">${lineOf(s.journey)}<span class="lt">${hm(s.departure.departureTimestamp)}${delayBadge(s.departure.delay)}</span>
+      <span class="lf"><b>${esc(s.departure.station.name)} → ${esc(s.arrival.station.name)}</b><small>an ${hm(s.arrival.arrivalTimestamp)}</small></span>
+      <span class="lg">Gl. <b>${esc(sp.text) || "–"}</b></span></div>`;
   });
-  html += "</div>";
+  html += `</div><div class="secform" id="mForm"></div>`;
   $("#mNext").innerHTML = html;
-  c.sections.forEach((s, i) => { if (s.journey && i < 6) loadFormation($(`[data-form="${i}"]`), s); });
+  if (firstTrain >= 0) loadFormation($("#mForm"), c.sections[firstTrain]);
 }
 function renderLater(list) {
   $("#mLater").innerHTML = list.map((c, i) => {
@@ -602,14 +689,15 @@ async function loadMine() {
     const list = (data.connections || []).filter(c => c.from.departureTimestamp + (c.from.delay || 0) * 60 > now - 30);
     if (!list.length) { $("#mNext").innerHTML = `<h3>Nächste Verbindung</h3><div class="err">Keine Verbindung gefunden für ${esc(s.from)} → ${esc(s.to)}</div>`; renderLater([]); return; }
     renderNext(list[0], s);
-    renderLater(list.slice(1, 6));
+    renderLater(list.slice(1, 4));
   } catch (e) {
     $("#mNext").innerHTML = `<h3>Nächste Verbindung</h3><div class="err">Fehler beim Laden: ${esc(e.message)}</div>`;
   }
 }
 function openMine(show) {
   mineShow = show;
-  mineUntil = Date.now() + CFG.show_seconds * 1000;
+  closeDetail();
+  mineUntil = Date.now() + glanceMs();
   const vias = Array.isArray(show.via) ? show.via : (show.via ? [show.via] : []);
   $("#mTitle").textContent = `${show.from} → ${show.to}` + (vias.length ? `  (via ${vias.join(", ")})` : "");
   $("#mWho").textContent = show.name ? `Hallo ${show.name} · deine Verbindung` : "Deine Verbindung";
@@ -703,11 +791,12 @@ document.addEventListener("keydown", e => {
 (async function start() {
   try { CFG = Object.assign(CFG, await getJSON("/api/config")); } catch (e) { }
   if (CFG.title) $("#title").textContent = CFG.title;
-  if (CFG.ticker) { $("#ticker").hidden = false; $("#tickerText").textContent = CFG.ticker; }
+  const lp = new URLSearchParams(location.search).get("layout");
+  if (lp) CFG.layout = lp;
+  setInterval(() => { if (layout() === "pages") { page++; renderBoard(); } }, Math.max(4, +CFG.page_seconds || 10) * 1000);
   tickClock(); setInterval(tickClock, 1000);
   requestAnimationFrame(analog);
   await loadBoard(); setInterval(loadBoard, 30000);
-  renderFeatured(); setInterval(nextFeatured, 15000);
   setInterval(renderBoard, 15000);
   pollState(); setInterval(pollState, 1500);
   window.addEventListener("resize", renderBoard);
