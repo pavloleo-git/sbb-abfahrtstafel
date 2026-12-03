@@ -71,4 +71,4 @@ Immer der gleiche Ablauf:
 
 ## Geheimnisse
 
-Schreib keine echten Passwörter oder API-Keys in `config.json`, wenn du sie committest. Den Formation-API-Key und das Hotspot-Passwort trägst du am besten nur direkt auf dem Pi ein. Falls Git dann beim `git pull` meckert, weil `config.json` lokal geändert ist: `git stash`, `git pull`, `git stash pop`.
+Schreib keine echten Passwörter oder API-Keys in `config.json`, wenn du sie committest. Der Formation-API-Key gehört in `formation_key.txt` oder `.env` (beide im `.gitignore`, siehe ANLEITUNG). Diese Dateien kommen beim Klonen auf ein neues Gerät nicht mit, dort also einmal neu anlegen. Den Key und das Hotspot-Passwort trägst du am besten nur direkt auf dem Pi ein. Falls Git dann beim `git pull` meckert, weil `config.json` lokal geändert ist: `git stash`, `git pull`, `git stash pop`.

@@ -68,11 +68,47 @@
   .row .pl.changed { background: var(--yellow); color: var(--blue-dark); padding: 0 .2em; }
   .row .sek { font-weight: 700; }
   .row .note { font-size: .78em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .note .dl { color: var(--yellow); font-weight: 700; }
+  .row .t .dl { color: var(--yellow); font-size: .62em; margin-left: .3em; font-weight: 700; }
   .row .note .aus { display: block; background: var(--red); padding: .05em .35em; font-size: 1.1em; }
   .row .info { grid-column: 2 / -1; color: var(--yellow); font-size: .78em; padding-bottom: .2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row.gone { opacity: .45; }
   .row.cxl .t, .row.cxl .to b { text-decoration: line-through; text-decoration-thickness: .08em; }
   .row.feat { background: rgba(255,255,255,.1); box-shadow: inset .45vw 0 0 var(--white); }
+
+  /* ------------ Abfahrts-Animation ------------- */
+  /* abgefahrener Zug: Zeile fährt beschleunigend zur Seite weg, danach rücken die anderen nach oben */
+  .row.leave { animation: abfahrt var(--leave-ms, 1600ms) cubic-bezier(.55,0,.9,.4) forwards; position: relative; z-index: 2; }
+  .row.leave.right { animation-name: abfahrt-r; }
+  @keyframes abfahrt { 0% { transform: translateX(0); } 12% { transform: translateX(.6vw); } 100% { transform: translateX(-110vw); } }
+  @keyframes abfahrt-r { 0% { transform: translateX(0); } 12% { transform: translateX(-.6vw); } 100% { transform: translateX(110vw); } }
+  .row.enter { animation: einfahrt .8s ease-out both; }
+  @keyframes einfahrt { from { opacity: 0; transform: translateY(40%); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .row.leave, .row.enter { animation-duration: 1ms; } }
+
+  /* ------------ Bus-Spalte ------------- */
+  #main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #board { flex-direction: row; }
+  #bus { width: 27vw; flex: none; display: flex; flex-direction: column; background: var(--blue-dark); border-left: .5vw solid var(--blue-dark); }
+  #bus .bhead { background: var(--head); color: var(--blue); padding: .5vh 1vw; font-size: 2.2vh; font-weight: 700; display: flex; justify-content: space-between; gap: 1vw; white-space: nowrap; }
+  #bus .bhead span:last-child { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+  #busrows { flex: 1; min-height: 0; overflow: hidden; background: var(--blue); }
+  #bus .row { grid-template-columns: 3.6vw 1fr 6.2vw; column-gap: .8vw; padding: 0 1vw; font-size: calc(var(--row-h) * .44); cursor: default; }
+  #bus .row .t { text-align: right; }
+  #bus .row .to { font-weight: 700; }
+  .badge.busl { background: var(--white); color: var(--blue-dark); min-width: 2.2em; text-align: center; border-radius: .2em; }
+  #bus .row .min { font-weight: 400; color: var(--grey); font-size: .8em; }
+  #bus .empty { padding: 2vh 1vw; color: var(--grey); font-size: 2.2vh; }
+  .nobus #bus { display: none; }
+  .colsmode #bus { width: 22vw; }
+  .colsmode #bus .row { grid-template-columns: 2.8vw 1fr 5.4vw; column-gap: .6vw; padding: 0 .7vw; font-size: calc(var(--row-h) * .38); }
+
+  /* ------------ Fusszeile ------------- */
+  #foot { display: flex; align-items: center; gap: 1.2vw; padding: .5vh 2vw; background: var(--blue-dark); color: #9aa0d6; font-size: 1.75vh; white-space: nowrap; overflow: hidden; }
+  #foot b { color: var(--white); }
+  #foot .heart { color: var(--red); }
+  #foot .fun { margin-left: auto; font-style: italic; overflow: hidden; text-overflow: ellipsis; transition: opacity .6s; }
+  #foot svg { height: 2.2vh; width: auto; flex: none; }
 
   .badge { display: inline-block; min-width: 3.3em; text-align: left; font-weight: 700; font-size: .86em; line-height: 1.15;
     padding: .02em .25em; background: var(--white); color: #000; letter-spacing: -.01em; white-space: nowrap; }
@@ -212,12 +248,24 @@
 </div>
 
 <div id="board">
-  <div class="stoerung" id="stoerung" hidden>
-    <svg viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="5" fill="none" stroke="#fff" stroke-width="3"/>
-      <path d="M27 8 15 26h9l-4 14 13-19h-9l5-13z" fill="#fff"/></svg>
-    <div id="stoerungText"></div>
+  <div id="main">
+    <div class="stoerung" id="stoerung" hidden>
+      <svg viewBox="0 0 48 48"><rect x="2" y="2" width="44" height="44" rx="5" fill="none" stroke="#fff" stroke-width="3"/>
+        <path d="M27 8 15 26h9l-4 14 13-19h-9l5-13z" fill="#fff"/></svg>
+      <div id="stoerungText"></div>
+    </div>
+    <div id="rows"></div>
   </div>
-  <div id="rows"></div>
+  <aside id="bus">
+    <div class="bhead"><span>Bus</span><span id="busTitle">Winterthur, Technikum</span></div>
+    <div id="busrows"></div>
+  </aside>
+</div>
+
+<div id="foot">
+  <svg viewBox="0 0 40 20" aria-hidden="true"><path d="M4 3h26c4 0 7 3 8 7l1 5H2V5a2 2 0 0 1 2-2z" fill="#fff"/><rect x="6" y="6" width="5" height="4" rx="1" fill="#2d3480"/><rect x="14" y="6" width="5" height="4" rx="1" fill="#2d3480"/><rect x="22" y="6" width="5" height="4" rx="1" fill="#2d3480"/><path d="M31 6h3l2 4h-5z" fill="#2d3480"/><circle cx="9" cy="17" r="2" fill="#fff"/><circle cx="30" cy="17" r="2" fill="#fff"/></svg>
+  <span>built by <b>Leo</b> &amp; <b>Claude</b> <span class="heart">♥</span> · Feedback welcome → <b>Leo Pavlovic</b></span>
+  <span class="fun" id="fun"></span>
 </div>
 
 <div id="detail">
@@ -357,10 +405,10 @@ function rowHtml(d, idx) {
     .filter(x => x !== d.to).slice(0, 4);
   let note = "";
   if (cxl) note = `<span class="aus">Ausfall</span>`;
-  else if (s.delay > 0) note = `ca. +${s.delay}'`;
+  else if (s.delay > 0) note = `<span class="dl">ca. +${s.delay}'</span>`;
   let info = d.info || "";
   if (!info && p.changed) info = `Gleisänderung: Abfahrt heute auf Gleis ${p.text}`;
-  return `<div class="row${cxl ? " cxl" : ""}" data-i="${idx}">
+  return `<div class="row${cxl ? " cxl" : ""}" data-i="${idx}" data-k="${esc(depKey(d))}">
     <div class="ln">${lineOf(d)}</div>
     <div class="t">${hm(s.departureTimestamp)}</div>
     <div class="to"><b>${esc(d.to)}</b>${via.length ? `<span class="via">via${via.map(v => `<span>${esc(v)}</span>`).join("")}</span>` : ""}</div>
@@ -382,7 +430,7 @@ function fill(colrows, items, from) {
   [...colrows.children].forEach(r => { if (r.getBoundingClientRect().bottom > limit + 1) r.remove(); else n++; });
   return n;
 }
-function renderBoard() {
+function renderBoardNow() {
   if (!boardData) return;
   const box = $("#rows");
   const max = CFG.rows > 0 ? CFG.rows : 40;
@@ -410,6 +458,122 @@ function renderBoard() {
   const p = page % starts.length;
   fill(rows, shown, starts[p]);
   box.querySelector(".pg").textContent = starts.length > 1 ? `Hinweis · Seite ${p + 1}/${starts.length}` : "Hinweis";
+}
+function renderBoard(opts) {
+  const live = new Set(upcoming().map(depKey));
+  animatedRender($("#rows"), k => !live.has(k), renderBoardNow, opts);
+}
+
+/* ---------------- Abfahrts-Animation ---------------- */
+// Ein Zug ist weg (nicht mehr in der Liste): seine Zeile fährt seitlich weg,
+// danach rücken die übrigen Zeilen weich nach oben (FLIP-Technik) und neue blenden unten ein.
+function depKey(d) { return `${d.category || ""}${d.name || d.number || ""}|${d.stop.departureTimestamp}|${d.to || ""}`; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const busy = new Map();   // pro Liste: läuft gerade eine Animation?
+async function animatedRender(root, isGone, render, opts = {}) {
+  if (busy.get(root)) { busy.set(root, "again"); return; }
+  busy.set(root, true);
+  try {
+    const dir = String(CFG.departure_animation || "left").toLowerCase();
+    const anim = dir !== "off" && !opts.instant;
+    const leaving = anim ? [...root.querySelectorAll(".row[data-k]")].filter(r => isGone(r.dataset.k)) : [];
+    if (leaving.length) {
+      const LEAVE = 1600, STEP = 350;
+      leaving.forEach((r, i) => {
+        r.style.setProperty("--leave-ms", LEAVE + "ms");
+        r.style.animationDelay = (i * STEP) + "ms";
+        r.classList.add("leave");
+        if (dir === "right") r.classList.add("right");
+      });
+      await sleep(LEAVE + (leaving.length - 1) * STEP);
+      leaving.forEach(r => { r.style.visibility = "hidden"; });
+    }
+    const before = new Map();
+    if (anim && !opts.noMove) root.querySelectorAll(".row[data-k]").forEach(r => before.set(r.dataset.k, r.getBoundingClientRect()));
+    render();
+    if (!before.size) return;
+    root.querySelectorAll(".row[data-k]").forEach(r => {
+      const b = before.get(r.dataset.k);
+      if (!b) { if (leaving.length) r.classList.add("enter"); return; }
+      const a = r.getBoundingClientRect();
+      const dx = b.left - a.left, dy = b.top - a.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      r.style.transition = "none";
+      r.style.transform = `translate(${dx}px, ${dy}px)`;
+      r.getBoundingClientRect();   // Startposition übernehmen
+      r.style.transition = "transform .9s cubic-bezier(.25,.8,.25,1)";
+      r.style.transform = "";
+      r.addEventListener("transitionend", () => { r.style.transition = ""; }, { once: true });
+    });
+    if (leaving.length) await sleep(900);
+  } finally {
+    const again = busy.get(root) === "again";
+    busy.delete(root);
+    if (again) animatedRender(root, isGone, render, opts);
+  }
+}
+
+/* ---------------- Bus-Spalte ---------------- */
+let busData = null;
+function busOn() {
+  const p = new URLSearchParams(location.search).get("bus");
+  if (p !== null) return p !== "0" && p !== "off";
+  return CFG.bus_panel !== false;
+}
+function busLine(j) {
+  let n = String(j.number || "").trim();
+  if (!/^[0-9A-Z]{1,4}$/i.test(n)) n = (String(j.name || "").match(/\b([0-9]{1,3}[A-Z]?|N[0-9]{1,2})\b/) || [])[1] || (j.category || "Bus");
+  return `<span class="badge busl">${esc(n)}</span>`;
+}
+function busUpcoming() {
+  const now = Date.now() / 1000;
+  return (busData && busData.stationboard || []).filter(d => (d.stop.departureTimestamp + (d.stop.delay || 0) * 60) > now - 20);
+}
+function busRow(d) {
+  const s = d.stop, cxl = isCancelled(d);
+  const mins = Math.round((s.departureTimestamp + (s.delay || 0) * 60 - Date.now() / 1000) / 60);
+  const dl = s.delay > 0 ? `<span class="dl">+${s.delay}'</span>` : "";
+  return `<div class="row${cxl ? " cxl" : ""}" data-k="${esc(depKey(d))}">
+    <div class="ln">${busLine(d)}</div>
+    <div class="to">${esc(d.to)}</div>
+    <div class="t">${cxl ? `<span class="aus" style="background:var(--red);padding:0 .2em">Ausfall</span>` : hm(s.departureTimestamp) + dl}</div>
+  </div>`;
+}
+function renderBusNow() {
+  const box = $("#busrows");
+  const list = busUpcoming();
+  if (!busData) return;
+  if (!list.length) { box.innerHTML = `<div class="empty">Keine Busabfahrten</div>`; return; }
+  box.innerHTML = list.slice(0, 30).map(busRow).join("");
+  const limit = box.getBoundingClientRect().bottom;
+  [...box.children].forEach(r => { if (r.getBoundingClientRect().bottom > limit + 1) r.remove(); });
+}
+function renderBus(opts) {
+  if (!busOn()) return;
+  const live = new Set(busUpcoming().map(depKey));
+  animatedRender($("#busrows"), k => !live.has(k), renderBusNow, opts);
+}
+async function loadBus() {
+  if (!busOn()) return;
+  try { busData = await getJSON("/api/bus"); }
+  catch (e) { if (!busData) $("#busrows").innerHTML = `<div class="empty">Busdaten nicht erreichbar</div>`; }
+  renderBus();
+}
+
+/* ---------------- Fusszeile ---------------- */
+const FUN = [
+  "Kein Zug wurde beim Bau dieser Tafel verpasst. Fast.",
+  "Pünktlicher als die Kaffeemaschine.",
+  "Läuft auf Python, Kaffee und Schweizer Präzision.",
+  "Bei Verspätung: Werkzeug aufräumen.",
+  "Wer das liest, hat noch Zeit bis zum Zug.",
+  "Karte hinhalten, Verbindung sehen, losrennen.",
+];
+let funI = Math.floor(Math.random() * FUN.length);
+function rotateFun() {
+  const el = $("#fun");
+  el.style.opacity = 0;
+  setTimeout(() => { el.textContent = FUN[funI++ % FUN.length]; el.style.opacity = 1; }, 600);
 }
 async function loadBoard() {
   try {
@@ -793,13 +957,22 @@ document.addEventListener("keydown", e => {
   if (CFG.title) $("#title").textContent = CFG.title;
   const lp = new URLSearchParams(location.search).get("layout");
   if (lp) CFG.layout = lp;
-  setInterval(() => { if (layout() === "pages") { page++; renderBoard(); } }, Math.max(4, +CFG.page_seconds || 10) * 1000);
+  setInterval(() => { if (layout() === "pages") { page++; renderBoard({ noMove: true }); } }, Math.max(4, +CFG.page_seconds || 10) * 1000);
+  const ap = new URLSearchParams(location.search).get("anim");
+  if (ap) CFG.departure_animation = ap;
+  if (!busOn()) document.body.classList.add("nobus");
+  if (layout() === "columns") document.body.classList.add("colsmode");
+  if (CFG.bus_title || CFG.bus_station) $("#busTitle").textContent = CFG.bus_title || CFG.bus_station;
+  if (CFG.footer === false) $("#foot").hidden = true;
+  rotateFun(); setInterval(rotateFun, 20000);
   tickClock(); setInterval(tickClock, 1000);
   requestAnimationFrame(analog);
   await loadBoard(); setInterval(loadBoard, 30000);
-  setInterval(renderBoard, 15000);
+  setInterval(renderBoard, 5000);
+  loadBus(); setInterval(loadBus, 30000);
+  setInterval(renderBus, 5000);
   pollState(); setInterval(pollState, 1500);
-  window.addEventListener("resize", renderBoard);
+  window.addEventListener("resize", () => { renderBoard({ instant: true }); renderBus({ instant: true }); });
 })();
 </script>
 </body>

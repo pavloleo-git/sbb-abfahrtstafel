@@ -61,16 +61,50 @@ def fetch_json(url, headers=None, ttl=20):
 EVU_BY_OPERATOR = {"SBB": "SBBP", "THURBO": "THURBO", "SOB": "SOB", "BLS": "BLSP", "TPF": "TPF", "ZB": "ZB", "RHB": "RhB"}
 
 
-def formation_key():
-    """API-Key aus formation_key.txt (nicht im Git) oder aus config.json."""
+def _read_env_file():
+    """Einfache .env-Datei neben server.py lesen (KEY=wert pro Zeile). Ist im .gitignore."""
+    out = {}
     try:
-        with open(os.path.join(BASE, "formation_key.txt"), encoding="utf-8") as f:
-            k = f.read().strip()
-            if k:
-                return k
+        with open(os.path.join(BASE, ".env"), encoding="utf-8-sig") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                out[k.strip()] = v.strip().strip('"').strip("'")
     except OSError:
         pass
-    return (cfg().get("formation_api_key") or "").strip()
+    return out
+
+
+def formation_key_source():
+    """API-Key für die Zugformation suchen. Reihenfolge:
+    1. Umgebungsvariable FORMATION_API_KEY
+    2. Datei .env neben server.py mit FORMATION_API_KEY=...
+    3. Datei formation_key.txt neben server.py (nur der Key)
+    4. "formation_api_key" in config.json (nicht empfohlen, config.json ist im Git)
+    .env und formation_key.txt sind im .gitignore und landen nie auf GitHub."""
+    k = (os.environ.get("FORMATION_API_KEY") or "").strip()
+    if k:
+        return k, "Umgebungsvariable FORMATION_API_KEY"
+    k = (_read_env_file().get("FORMATION_API_KEY") or "").strip()
+    if k:
+        return k, ".env"
+    try:
+        with open(os.path.join(BASE, "formation_key.txt"), encoding="utf-8-sig") as f:
+            k = f.read().strip()
+            if k:
+                return k, "formation_key.txt"
+    except OSError:
+        pass
+    k = (cfg().get("formation_api_key") or "").strip()
+    if k:
+        return k, "config.json"
+    return "", ""
+
+
+def formation_key():
+    return formation_key_source()[0]
 
 
 def _stop_text(st):
@@ -294,6 +328,27 @@ DEMO_LINES = [
 ]
 
 
+DEMO_BUSES = [
+    ("1", "Oberwinterthur, Bahnhof"), ("1", "Töss"), ("2", "Seen, Bahnhof"), ("2", "Wülflingen, Bahnhof"),
+    ("3", "Rosenberg"), ("3", "Sennhof"), ("5", "Technorama"), ("7", "Elsau, Melcher"), ("10", "Hegi, Bahnhof"),
+]
+
+
+def demo_bus():
+    rnd = random.Random(int(time.time() // 3600) + 7)
+    now = int(time.time() // 60 * 60)
+    out = []
+    t = now - 60
+    for i in range(24):
+        num, dest = DEMO_BUSES[i % len(DEMO_BUSES)]
+        t += rnd.choice([60, 60, 120, 180])
+        delay = rnd.choice([0, 0, 0, 1, 1, 2, 3, 4])
+        out.append({"stop": {"departure": _iso(t), "departureTimestamp": t, "delay": delay, "platform": "",
+                             "prognosis": {}},
+                    "name": "B " + num, "category": "B", "number": num, "operator": "SW", "to": dest})
+    return {"station": {"name": "Winterthur, Technikum"}, "stationboard": out}
+
+
 def _iso(ts):
     return datetime.fromtimestamp(ts).astimezone().strftime("%Y-%m-%dT%H:%M:%S%z")
 
@@ -442,6 +497,11 @@ class Handler(BaseHTTPRequestHandler):
                                        "layout": c.get("layout", "list"), "page_seconds": c.get("page_seconds", 10), "show_seconds": c.get("show_seconds", 120),
                                        "rows": c.get("rows", 0), "glance_seconds": c.get("glance_seconds", 15), "quick": c.get("quick_destinations", []), "formation_key": bool(formation_key()),
                                        "formation_panel": c.get("formation_panel", True),
+                                       "bus_station": c.get("bus_station", "Winterthur, Technikum"),
+                                       "bus_panel": c.get("bus_panel", True),
+                                       "bus_title": c.get("bus_title", ""),
+                                       "departure_animation": c.get("departure_animation", "left"),
+                                       "footer": c.get("footer", True),
                                        "stoerung": c.get("stoerung", "") or (DEMO_STOERUNG if DEMO else ""),
                                        "demo": DEMO, "wifi": {k: v for k, v in (c.get("hotspot") or {}).items()
                                                               if k in ("ssid", "password")} or None})
@@ -451,6 +511,14 @@ class Handler(BaseHTTPRequestHandler):
                 c = cfg()
                 url = API + "stationboard?" + urllib.parse.urlencode({"station": c.get("station", "Winterthur"),
                                                                        "limit": 60})
+                return self.send_json(fetch_json(url, ttl=25))
+            if p == "/api/bus":
+                if DEMO:
+                    return self.send_json(demo_bus())
+                c = cfg()
+                url = API + "stationboard?" + urllib.parse.urlencode(
+                    [("station", c.get("bus_station", "Winterthur, Technikum")), ("limit", 30),
+                     ("transportations[]", "bus")])
                 return self.send_json(fetch_json(url, ttl=25))
             if p == "/api/connections":
                 frm, to = q.get("from", ""), q.get("to", "")
@@ -537,6 +605,14 @@ def main():
     port = int(cfg().get("port", 8080))
     srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     print(f"Abfahrtstafel läuft auf http://localhost:{port}/  (Handy: /handy){'  [DEMO]' if DEMO else ''}")
+    key, src = formation_key_source()
+    if key:
+        print(f"Formation-API-Key gefunden ({src}, endet auf …{key[-4:]}).")
+        if src == "config.json":
+            print("  Achtung: config.json ist im Git. Den Key besser in formation_key.txt oder .env legen.")
+    else:
+        print("Kein Formation-API-Key gefunden: Wagenreihung zeigt Beispiele. Key in formation_key.txt "
+              "oder .env (FORMATION_API_KEY=...) neben server.py legen.")
     srv.serve_forever()
 
 

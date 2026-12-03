@@ -105,7 +105,17 @@ Abfahrten, Verspätungen, Gleise und Auslastung kommen ohne Anmeldung von transp
 
 1. Auf https://api-manager.opentransportdata.swiss registrieren (gratis).
 2. Unter «APIs» das Abo für «Train Formation Service» lösen und den API-Key (Token) kopieren.
-3. Im Ordner der Tafel (neben `server.py`) eine Datei `formation_key.txt` anlegen und nur den Key hineinkopieren. Diese Datei ist im `.gitignore` und landet nie auf GitHub. (Alternativ geht auch `"formation_api_key"` in `config.json`.) Der Server muss nicht neu gestartet werden.
+3. Im Ordner der Tafel (neben `server.py`) eine Datei `formation_key.txt` anlegen und nur den Key hineinkopieren (eine Zeile, ohne Anführungszeichen). Diese Datei ist im `.gitignore` und landet nie auf GitHub. Der Server muss nicht neu gestartet werden.
+
+   Andere Wege, falls dir das lieber ist (der Server nimmt den ersten, den er findet):
+   - Umgebungsvariable `FORMATION_API_KEY`
+   - Datei `.env` neben `server.py` mit der Zeile `FORMATION_API_KEY=dein-key` (Vorlage: `.env.example`, `.env` ist ebenfalls im `.gitignore`)
+   - `formation_key.txt` (siehe oben)
+   - `"formation_api_key"` in `config.json` (nicht empfohlen, weil `config.json` auf GitHub liegt)
+
+   Beim Start schreibt der Server in die Konsole, ob und wo er den Key gefunden hat (nur die letzten 4 Zeichen).
+
+   **Wichtig:** Der Key wird nicht über Git zwischen deinen Geräten verteilt. Auf jedem PC bzw. dem Pi, wo die Tafel läuft, musst du `formation_key.txt` einmal selbst anlegen.
 
 Ohne Key zeigt die Tafel eine **Beispiel-Reihung** (gelb angeschrieben mit «Beispiel-Reihung · kein API-Key»), damit man sieht, wie es aussieht. Die Spalte «Sektor» bleibt dann leer. Mit Key kommen die echten Wagen, Sektoren und Symbole.
 
@@ -121,6 +131,10 @@ Die Wagenreihung erscheint, wenn man eine Abfahrt antippt/anklickt (schliesst na
 - `stoerung`: eigener Text für das rote Störungsband oben, z.B. `"Störung: Fahrleitungsreparatur zwischen Winterthur und Frauenfeld."` (leer = Band nur bei Zugausfällen)
 - `rows`: Anzahl Zeilen (0 = automatisch passend zum Bildschirm)
 - `cards`: Badges/Karten mit Name und Strecke
+- `bus_station`: Haltestelle für die Bus-Spalte rechts (Standard `"Winterthur, Technikum"`)
+- `bus_panel`: `false` blendet die Bus-Spalte aus (zum Testen: `?bus=0`)
+- `departure_animation`: `"left"` (Standard), `"right"` oder `"off"`. Abgefahrene Züge und Busse fahren zur Seite weg, die übrigen Zeilen rücken nach oben. Zum Testen: `?anim=right`
+- `footer`: `false` blendet die Fusszeile «built by Leo & Claude» aus
 
 ## Bedienung
 
@@ -129,7 +143,8 @@ Die Wagenreihung erscheint, wenn man eine Abfahrt antippt/anklickt (schliesst na
 
 ## Was angezeigt wird
 
-- **Tafel:** Abfahrtszeit, Linie, Ziel mit den nächsten Halten, Gleis (gelb bei Gleisänderung), Hinweis «ca. X Min später».
+- **Tafel:** Abfahrtszeit, Linie, Ziel mit den nächsten Halten, Gleis (gelb bei Gleisänderung), Verspätung gelb «ca. +X'».
+- **Bus-Spalte:** Abfahrten ab Winterthur, Technikum mit Linie, Endhaltestelle, Abfahrt und Verspätung (gelb).
 - **Meine Verbindung:** Abfahrt/Ankunft mit Verspätung, Dauer, Umstiege, jeder Teilzug mit allen Halten und Verspätung pro Halt, Auslastung 1./2. Klasse, Zugformation mit Sektoren, und die nächsten 5 Verbindungen.
 
 Gestaltet im Stil der Bahnhofsanzeigen, ohne Logo der SBB. Hinweis zur Karte: Gespeichert wird nur die Kartennummer mit Strecke und Vorname, lokal auf dem Pi.
