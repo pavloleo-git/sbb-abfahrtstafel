@@ -112,22 +112,36 @@ def _stop_text(st):
     return " ".join(str(v) for v in sp.values() if isinstance(v, (str, int))).lower()
 
 
+def _norm_name(n):
+    n = str(n or "").strip().lower()
+    for suf in (" hb", " hauptbahnhof"):
+        if n.endswith(suf):
+            n = n[: -len(suf)]
+    return n
+
+
 def find_stop(stops, stop, uic):
-    """Den Halt der Tafel finden (über UIC-Nummer oder Namen), sonst den ersten mit Sektoren."""
-    uic = str(uic or "").strip()
-    s = (stop or "").strip().lower()
-    for st in stops:
-        txt = _stop_text(st)
-        if uic and uic.lstrip("0") and uic.lstrip("0") in txt:
-            return st
-    for st in stops:
-        sp = (st.get("scheduledStop") or {}).get("stopPoint") or {}
-        name = str(sp.get("name") or "").strip().lower()
-        if s and name and (name == s or name.startswith(s + " ") or s == name.split(" ")[0]):
-            return st
-    for st in stops:
-        if s and s in json.dumps(st, ensure_ascii=False).lower():
-            return st
+    """Den Halt der Tafel finden (über UIC-Nummer oder Namen), sonst den ersten mit Sektoren.
+    Wichtig: nur exakte Treffer zählen zuerst, sonst landet man bei «Winterthur» z.B. auf
+    «Winterthur Grüze» oder «Oberwinterthur» und zeigt deren Sektoren."""
+    uic = str(uic or "").strip().lstrip("0")
+    s = _norm_name(stop)
+    if uic:
+        for st in stops:
+            sp = (st.get("scheduledStop") or {}).get("stopPoint") or {}
+            vals = [str(v).strip().lstrip("0") for v in sp.values() if isinstance(v, (str, int))]
+            # UIC kann 7-stellig (8506000) oder mit Länderpräfix (858506000…) daherkommen
+            if any(v == uic or (len(v) > len(uic) and v.endswith(uic) and len(v) - len(uic) <= 2) for v in vals):
+                return st
+    if s:
+        for st in stops:
+            sp = (st.get("scheduledStop") or {}).get("stopPoint") or {}
+            if _norm_name(sp.get("name")) == s:
+                return st
+        for st in stops:
+            sp = (st.get("scheduledStop") or {}).get("stopPoint") or {}
+            if _norm_name(sp.get("name")).startswith(s + " "):
+                return st
     for st in stops:
         if "@" in ((st.get("formationShort") or {}).get("formationShortString") or ""):
             return st
@@ -182,11 +196,12 @@ def formation(train, date, stop, operator, category="", uic="", raw=False):
 # Typen: 1/2 = Klasse, 12 = gemischt, WR = Restaurant, FA = Familienwagen, LK = Lok.
 # Attribute nach #: BHP = Rollstuhl, VH = Velohaken, KW = Kinderwagen, BZ = Business, FZ = Familienzone, NF = Niederflur
 EXAMPLE_FORMATIONS = {
-    "IC": "@A,[(LK,1:1#BZ;NF,1:2,@B,WR:3,2:4#BHP;NF,@C,2:5#KW,FA:6#FZ,@D,2:7#VH,2:8,@E,2:9#VH)]",
-    "EC": "@A,[(1:1,1:2,@B,12:3#BHP,WR:4,@C,2:5#VH,2:6#KW,@D,2:7,2:8#VH)]",
-    "IR": "@B,[(2:11#VH,2:12,@C,2:13#BHP;NF,2:14#KW,@D,12:15,1:16,LK)]",
-    "RE": "@B,[(12:1#NF,2:2#BHP;VH,@C,2:3#KW,2:4)]",
-    "S": "@B,[(12:1#NF,2:2#BHP;VH,@C,2:3#KW,2:4)],@D,[(12:5#NF,2:6#BHP;VH,@E,2:7#KW,2:8)]",
+    # nach echten Daten Winterthur (Dez. 2026): F = leerer Platz am Perron, "X@B" = nach X beginnt Sektor B
+    "IC": "@A,F,F@B,[(LK,1:1#BHP;BZ;NF,1:2#NF@C,1:3#NF,2:4#NF@D,2:5#NF@E,2:6#NF,2:7#NF@F,>2:8#NF,FA):9#VH;NF]@G,F,F@H,F,F",
+    "EC": "@A,F@B,[(1:1,1:2@C,12:3#BHP,WR:4@D,2:5#VH,2:6#KW@E,2:7,2:8#VH)]@F,F,F@G,F,F@H,F",
+    "IR": "@A,F,F@B,F,F,[(2#KW;FZ;NF@C,2#BHP;KW;NF@D,12#BZ;NF,1#VH;BZ;NF@E,2#NF,2)#VH;NF]@F,F,F@G,F,F@H,F,F",
+    "RE": "@A,F,F@B,F,F,[(2#NF@C,2#VH;KW;NF,2#BHP;NF@D,1)#NF],F@E,F@F,F,F,F",
+    "S": "@A,F,F@B,F,F,[(2#NF@C,12#NF@D,2#VH;KW;NF,2#BHP;NF@E,12#NF,2)#NF]@F,F,F@G,F,F@H,F,F,F",
 }
 
 
@@ -329,8 +344,8 @@ DEMO_LINES = [
 
 
 DEMO_BUSES = [
-    ("1", "Oberwinterthur, Bahnhof"), ("1", "Töss"), ("2", "Seen, Bahnhof"), ("2", "Wülflingen, Bahnhof"),
-    ("3", "Rosenberg"), ("3", "Sennhof"), ("5", "Technorama"), ("7", "Elsau, Melcher"), ("10", "Hegi, Bahnhof"),
+    ("1", "Winterthur, Oberwinterthur"), ("1", "Winterthur, Töss"), ("2", "Winterthur, Seen"), ("2", "Winterthur, Wülflingen"),
+    ("3", "Winterthur, Rosenberg"), ("3", "Winterthur, Oberseen"), ("5", "Winterthur, Technorama"), ("7", "Elsau, Melcher"), ("4", "Winterthur, Archstrasse/HB"),
 ]
 
 
@@ -497,6 +512,7 @@ class Handler(BaseHTTPRequestHandler):
                                        "layout": c.get("layout", "list"), "page_seconds": c.get("page_seconds", 10), "show_seconds": c.get("show_seconds", 120),
                                        "rows": c.get("rows", 0), "glance_seconds": c.get("glance_seconds", 15), "quick": c.get("quick_destinations", []), "formation_key": bool(formation_key()),
                                        "formation_panel": c.get("formation_panel", True),
+                                       "formation_order": c.get("formation_order", "a_left"),
                                        "bus_station": c.get("bus_station", "Winterthur, Technikum"),
                                        "bus_panel": c.get("bus_panel", True),
                                        "bus_title": c.get("bus_title", ""),

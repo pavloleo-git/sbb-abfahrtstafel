@@ -93,15 +93,17 @@
   #bus .bhead { background: var(--head); color: var(--blue); padding: .5vh 1vw; font-size: 2.2vh; font-weight: 700; display: flex; justify-content: space-between; gap: 1vw; white-space: nowrap; }
   #bus .bhead span:last-child { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
   #busrows { flex: 1; min-height: 0; overflow: hidden; background: var(--blue); }
-  #bus .row { grid-template-columns: 3.6vw 1fr 6.2vw; column-gap: .8vw; padding: 0 1vw; font-size: calc(var(--row-h) * .44); cursor: default; }
-  #bus .row .t { text-align: right; }
+  #bus .row { grid-template-columns: 3.6vw 1fr auto; column-gap: .8vw; padding: 0 1vw; font-size: calc(var(--row-h) * .44); cursor: default; }
+  #bus .row .t { text-align: right; white-space: nowrap; }
+  /* Bus-Verspätung gut lesbar: fast so gross wie die Zeit, auf gelbem Grund */
+  #bus .row .t .dl { font-size: .9em; margin-left: .35em; background: var(--yellow); color: var(--blue-dark); padding: 0 .18em; border-radius: .12em; }
   #bus .row .to { font-weight: 700; }
   .badge.busl { background: var(--white); color: var(--blue-dark); min-width: 2.2em; text-align: center; border-radius: .2em; }
   #bus .row .min { font-weight: 400; color: var(--grey); font-size: .8em; }
   #bus .empty { padding: 2vh 1vw; color: var(--grey); font-size: 2.2vh; }
   .nobus #bus { display: none; }
   .colsmode #bus { width: 22vw; }
-  .colsmode #bus .row { grid-template-columns: 2.8vw 1fr 5.4vw; column-gap: .6vw; padding: 0 .7vw; font-size: calc(var(--row-h) * .38); }
+  .colsmode #bus .row { grid-template-columns: 2.8vw 1fr auto; column-gap: .6vw; padding: 0 .7vw; font-size: calc(var(--row-h) * .38); }
 
   /* ------------ Fusszeile ------------- */
   #foot { display: flex; align-items: center; gap: 1.2vw; padding: .5vh 2vw; background: var(--blue-dark); color: #9aa0d6; font-size: 1.75vh; white-space: nowrap; overflow: hidden; }
@@ -142,6 +144,9 @@
   .wr .cb.loco svg { width: 100%; height: 100%; }
   .wr .cb.closed { background: repeating-linear-gradient(45deg, #b9bcd0 0 .5vh, #d6d8e4 .5vh 1vh); box-shadow: none; }
   .wr .cb.closed::before { display: none; }
+  /* Perron-Abschnitt ohne Wagen */
+  .wr .sg.leer .sl { color: #8c90b4; }
+  .wr .cb.none { width: calc(var(--car) * .9); background: none; box-shadow: inset 0 -.35vh 0 #c3c6da; border-radius: 0; }
   .wr .cb .k { position: absolute; right: .4vh; bottom: .1vh; font-size: calc(var(--car) * .28); line-height: 1.2; opacity: .85; }
   .wr .sum { margin-top: 1vh; font-size: 2.2vh; color: var(--grey); display: flex; flex-wrap: wrap; gap: .4vh 1.6vw; }
   .wr .sum b { color: var(--white); }
@@ -525,6 +530,16 @@ function busLine(j) {
   if (!/^[0-9A-Z]{1,4}$/i.test(n)) n = (String(j.name || "").match(/\b([0-9]{1,3}[A-Z]?|N[0-9]{1,2})\b/) || [])[1] || (j.category || "Bus");
   return `<span class="badge busl">${esc(n)}</span>`;
 }
+// Alle Busse fahren in Winterthur: "Winterthur, Seen" -> "Seen" (Ort der Bus-Haltestelle wird weggelassen)
+function busDest(to) {
+  to = String(to || "");
+  const town = String(CFG.bus_station || "Winterthur, Technikum").split(",")[0].trim();
+  if (town && to.toLowerCase().startsWith(town.toLowerCase() + ",")) {
+    const rest = to.slice(town.length + 1).trim();
+    if (rest) return rest;
+  }
+  return to;
+}
 function busUpcoming() {
   const now = Date.now() / 1000;
   return (busData && busData.stationboard || []).filter(d => (d.stop.departureTimestamp + (d.stop.delay || 0) * 60) > now - 20);
@@ -535,7 +550,7 @@ function busRow(d) {
   const dl = s.delay > 0 ? `<span class="dl">+${s.delay}'</span>` : "";
   return `<div class="row${cxl ? " cxl" : ""}" data-k="${esc(depKey(d))}">
     <div class="ln">${busLine(d)}</div>
-    <div class="to">${esc(d.to)}</div>
+    <div class="to">${esc(busDest(d.to))}</div>
     <div class="t">${cxl ? `<span class="aus" style="background:var(--red);padding:0 .2em">Ausfall</span>` : hm(s.departureTimestamp) + dl}</div>
   </div>`;
 }
@@ -608,20 +623,26 @@ const ICON = {
   bett: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6v13M3 15h18v4M8 15v-3.5h13V15"/><circle cx="6" cy="11.5" r="1.8"/></svg>',
 };
 function parseFormation(str) {
-  // Format der API (formationShortString), z.B. "@A,[(LK,1:1#BHP;BZ;NF,1:2#NF,@B,2:4#NF,FA):9#VH;NF]"
-  // Fahrzeug = Typ:Nummer#Attribute · @X = Sektor X · [ ] = Zugteil · ( ) = Durchgang · Präfix "-" = geschlossen
+  // Format der API (formationShortString), echtes Beispiel Winterthur Gleis 4:
+  //   "@A,F,F@B,[(LK,1:1#BHP;BZ;NF,1:2#NF@C,1:3#NF,2:4#NF@D,…,FA):9#VH;NF]@G,F,F@H,F,F"
+  // Fahrzeug = Typ:Nummer#Attribute · [ ] = Zugteil · ( ) = Durchgang · Präfix "-" = geschlossen
+  // F = leerer Platz am Perron (kein Wagen), zählt aber für die Sektoren.
+  // Sektor-Marke "@X": ab HIER beginnt Sektor X. Steht sie hinter einem Fahrzeug ("1:2#NF@C"),
+  // gehört dieses Fahrzeug noch zum alten Sektor, erst die folgenden stehen in X.
   const cars = [];
   let sector = "", newPart = false;
   for (let raw of String(str || "").split(",")) {
     let tok = raw.trim();
-    if (tok.includes("[") && cars.length) newPart = true;
+    if (tok.includes("[") && cars.some(c => !c.empty)) newPart = true;
     tok = tok.replace(/[\[\]\(\)\{\}\s]/g, "");
     const lead = tok.match(/^@([A-Z])/);
     if (lead) { sector = lead[1]; tok = tok.slice(2); }
+    let next = "";
     const trail = tok.match(/@([A-Z])$/);
-    if (trail) { sector = trail[1]; tok = tok.slice(0, -2); }
+    if (trail) { next = trail[1]; tok = tok.slice(0, -2); }
     tok = tok.replace(/@[A-Z]/g, "");
-    if (!tok) continue;
+    const after = () => { if (next) sector = next; };
+    if (!tok) { after(); continue; }
     let closed = tok.startsWith("-");
     tok = tok.replace(/^[-><=%]+/, "");
     let attrs = [];
@@ -637,12 +658,28 @@ function parseFormation(str) {
     let [typ, num] = tok.split(":");
     typ = (typ || "").toUpperCase();
     num = (num || "").replace(/[^0-9A-Za-z]/g, "");
-    if (typ === "F") { newPart = newPart; continue; }   // fiktives Fahrzeug (Platzhalter)
+    if (typ === "F") { cars.push({ typ, sector, empty: true }); after(); continue; }   // leerer Platz am Perron
     if (typ === "X") closed = true;                       // abgestellt
     cars.push({ typ, num, attrs, sector, closed, gap: newPart });
     newPart = false;
+    after();
   }
-  return cars;
+  return orderCars(cars);
+}
+// Die API listet die Wagen in Fahrtrichtung, darum kommen die Sektoren mal A→H, mal H→A.
+// Am Perron sind die Sektor-Tafeln fest. Damit die Anzeige zur Perron-Beschriftung passt,
+// immer gleich herum zeigen: config formation_order = "a_left" (Standard), "a_right" oder "api".
+function orderCars(cars) {
+  const order = CFG.formation_order || "a_left";
+  const sek = cars.filter(c => !c.empty).map(c => c.sector).filter(Boolean);
+  if (order === "api" || sek.length < 2 || sek[0] === sek[sek.length - 1]) return cars;
+  const ascending = sek[0] < sek[sek.length - 1];
+  if (ascending === (order === "a_left")) return cars;
+  const rev = cars.slice().reverse().map(c => Object.assign({}, c));
+  // "gap" heisst: Lücke VOR diesem Wagen -> nach dem Umdrehen auf den vorherigen echten Wagen verschieben
+  let prev = null;
+  rev.forEach(c => { if (c.empty) return; const g = prev ? prev.gapOrig : false; c.gapOrig = c.gap; c.gap = g; prev = c; });
+  return rev;
 }
 const LOCO = '<svg viewBox="0 0 52 36"><path d="M8 4h40a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V16C1 9 4 4 8 4z" fill="#8c90b4"/><rect x="7" y="9" width="9" height="7" rx="1.5" fill="#eceef4"/><rect x="21" y="9" width="11" height="7" rx="1.5" fill="#eceef4"/><rect x="36" y="9" width="11" height="7" rx="1.5" fill="#eceef4"/></svg>';
 function klass(t) {
@@ -669,15 +706,20 @@ function sectorRange(list) {
   return u.length === 1 ? u[0] : u[0] + "–" + u[u.length - 1];
 }
 function renderWagen(f, opts = {}) {
-  const cars = parseFormation(f.short);
+  const all = parseFormation(f.short);
+  const cars = all.filter(c => !c.empty);
   if (!cars.length) return "";
   const hasSek = cars.some(c => c.sector);
+  // Gruppen pro Sektor, auch Sektoren ohne Wagen (leere Perron-Abschnitte), damit man sieht,
+  // wo am Perron der Zug steht. Leerplätze vor/nach dem Zug werden pro Sektor zu einem Feld.
   const groups = [];
-  cars.forEach(c => {
+  (hasSek ? all : cars).forEach(c => {
     if (!groups.length || c.sector !== groups[groups.length - 1].sector) groups.push({ sector: c.sector, cars: [] });
-    groups[groups.length - 1].cars.push(c);
+    if (!c.empty) groups[groups.length - 1].cars.push(c);
   });
-  const strip = groups.map(g => `<div class="sg">${hasSek ? `<div class="sl">${esc(g.sector)}</div>` : ""}<div class="cars">${g.cars.map(c => {
+  const strip = groups.map(g => !g.cars.length
+    ? `<div class="sg leer"><div class="sl">${esc(g.sector)}</div><div class="cars"><div class="car"><div class="cn"></div><div class="cb none"></div></div></div></div>`
+    : `<div class="sg">${hasSek ? `<div class="sl">${esc(g.sector)}</div>` : ""}<div class="cars">${g.cars.map(c => {
     const k = klass(c.typ);
     if (k === "loco") return `<div class="car${c.gap ? " gap" : ""}"><div class="cn"></div><div class="cb loco">${LOCO}</div></div>`;
     const ic = c.closed ? [] : carIcons(c).slice(0, 2);

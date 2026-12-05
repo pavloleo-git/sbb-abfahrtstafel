@@ -132,6 +132,8 @@ Die Wagenreihung erscheint, wenn man eine Abfahrt antippt/anklickt (schliesst na
 - `rows`: Anzahl Zeilen (0 = automatisch passend zum Bildschirm)
 - `cards`: Badges/Karten mit Name und Strecke
 - `bus_station`: Haltestelle für die Bus-Spalte rechts (Standard `"Winterthur, Technikum"`)
+  Beim Bus wird der Ort der Haltestelle weggelassen: aus «Winterthur, Seen» wird «Seen».
+- `formation_order`: Richtung der Wagenreihung. `"a_left"` (Standard) zeigt Sektor A immer links, wie auf den Perron-Tafeln; `"a_right"` umgekehrt; `"api"` zeigt die Wagen in Fahrtrichtung, wie die API sie liefert (dann wechselt die Sektor-Reihenfolge je nach Zug).
 - `bus_panel`: `false` blendet die Bus-Spalte aus (zum Testen: `?bus=0`)
 - `departure_animation`: `"left"` (Standard), `"right"` oder `"off"`. Abgefahrene Züge und Busse fahren zur Seite weg, die übrigen Zeilen rücken nach oben. Zum Testen: `?anim=right`
 - `footer`: `false` blendet die Fusszeile «built by Leo & Claude» aus
