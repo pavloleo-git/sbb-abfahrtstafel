@@ -40,7 +40,7 @@ Beide APIs erlauben Aufrufe direkt aus dem Browser (CORS geprüft am 6.12.2026),
 - **Bahnhof/Haltestelle**: Suche mit Vorschlägen, Titel, Verkehrsmittel (Zug, Tram, Bus, Schiff, Seilbahn).
 - **Filter**: Fernverkehr / Regio / S-Bahn, «nur Richtung» (Ziel oder Halt enthält …), Ziele ausblenden, nur bestimmte Gleise, Ausfälle ausblenden.
 - **Ansicht**: Automatisch, Quer, Hoch, oder **gedreht** (Bildschirm hängt hochkant, Computer gibt quer aus). Textgrösse 60–180 %, Liste / zwei Spalten / Seiten, Abfahrts-Animation, Detail-Dauer, Störungs-Text, Fusszeile.
-- **Bus/Tram-Spalte**: an/aus, Haltestelle, Titel, Verkehrsmittel, nur bestimmte Linien.
+- **Bus/Tram-Spalte**: an/aus, Haltestelle, Titel, Verkehrsmittel, nur bestimmte Linien, Breite. Auf der Tafel kann man den Trennbalken zwischen Zug und Bus auch direkt mit der Maus oder dem Finger ziehen (Doppelklick = Standard); das wird pro Bildschirm gespeichert.
 - **Zugdetails**: eigener API-Key (mit Test-Knopf), Sektor A links/rechts.
 - **Karten**: Liste mit Bearbeiten/Löschen, neue Karte (ins Feld klicken und Karte an den Leser halten). Unbekannte Karte an der Tafel → Knopf öffnet die Einstellungen mit dieser Karten-Nr. Gleiche Karte 2× innert 12 s → Strecke ändern.
 - **Sichern & übertragen**: Link kopieren (überträgt alles auf ein anderes Gerät, Key nur wenn angehakt), Export/Import als Datei, Demo-Modus, Zurücksetzen.

@@ -32,7 +32,8 @@
     bus_stationId: "8580430",
     bus_title: "",
     bus_types: ["bus"],
-    bus_lines: "",                    // nur diese Linien, z.B. "1, 2, 5"
+    bus_lines: "",
+    bus_size: 0,                      // Breite (Hochformat: Höhe) der Bus-Spalte in %, 0 = Standard; auf der Tafel mit dem Trennbalken ziehen                    // nur diese Linien, z.B. "1, 2, 5"
     departure_animation: "left",      // left | right | off
     footer: true,
     stoerung: "",

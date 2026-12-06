@@ -90,7 +90,7 @@
   /* ------------ Bus-Spalte ------------- */
   #main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   #board { flex-direction: row; }
-  #bus { width: calc(27 * var(--vw)); flex: none; display: flex; flex-direction: column; background: var(--blue-dark); border-left: calc(.5 * var(--vw)) solid var(--blue-dark); }
+  #bus { width: calc(27 * var(--vw)); flex: none; display: flex; flex-direction: column; background: var(--blue-dark); }
   #bus .bhead { background: var(--head); color: var(--blue); padding: calc(.5 * var(--vh)) calc(1 * var(--vw)); font-size: calc(2.2 * var(--vh)); font-weight: 700; display: flex; justify-content: space-between; gap: calc(1 * var(--vw)); white-space: nowrap; }
   #bus .bhead span:last-child { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
   #busrows { flex: 1; min-height: 0; overflow: hidden; background: var(--blue); }
@@ -110,7 +110,6 @@
   #foot { display: flex; align-items: center; gap: calc(1.2 * var(--vw)); padding: calc(.5 * var(--vh)) calc(2 * var(--vw)); background: var(--blue-dark); color: #9aa0d6; font-size: calc(1.75 * var(--vh)); white-space: nowrap; overflow: hidden; }
   #foot b { color: var(--white); }
   #foot .heart { color: var(--red); }
-  #foot .fun { margin-left: auto; font-style: italic; overflow: hidden; text-overflow: ellipsis; transition: opacity .6s; }
   #foot svg { height: calc(2.2 * var(--vh)); width: auto; flex: none; }
 
   .badge { display: inline-block; min-width: 3.3em; text-align: left; font-weight: 700; font-size: .86em; line-height: 1.15;
@@ -245,7 +244,7 @@
   html.portrait { --vh: calc(var(--vw) * .62); }
   html.portrait #board { flex-direction: column; min-height: 0; }
   html.portrait #main { min-height: 0; }
-  html.portrait #bus { width: auto; height: 34%; border-left: 0; border-top: calc(.5 * var(--vh)) solid var(--blue-dark); }
+  html.portrait #bus { width: auto; height: 34%; }
   html.portrait .colsmode #bus { width: auto; }
   html.portrait .head, html.portrait .row { grid-template-columns: calc(9 * var(--vw)) calc(9 * var(--vw)) 1fr calc(6 * var(--vw)) calc(18 * var(--vw)); }
   html.portrait #bus .row { grid-template-columns: calc(7 * var(--vw)) 1fr auto; }
@@ -264,6 +263,20 @@
     border-radius: 50%; background: var(--white); color: var(--blue-dark); box-shadow: 0 .5vh 2vh rgba(0,0,0,.4); transition: opacity .4s; }
   #gear svg { width: 100%; height: 100%; display: block; }
   body.nocursor #gear, html.preview #gear { opacity: 0; pointer-events: none; }
+
+  /* ------------ Trennbalken Zug | Bus (ziehen zum Verschieben) ------------- */
+  #split { flex: none; width: calc(.5 * var(--vw)); background: var(--blue-dark); position: relative; cursor: col-resize; touch-action: none; z-index: 3; }
+  #split::before { content: ""; position: absolute; inset: 0 calc(-1 * var(--vw)); }   /* grössere Greiffläche */
+  #split span { position: absolute; left: 50%; top: 50%; width: calc(.35 * var(--vw)); height: calc(8 * var(--vh)); transform: translate(-50%, -50%);
+    border-radius: 99px; background: var(--grey); opacity: .9; transition: opacity .4s; }
+  #split.drag span, #split:hover span { background: var(--yellow); }
+  body.nocursor #split span, html.preview #split span { opacity: 0; }
+  .nobus #split { display: none; }
+  #board.sized #bus { width: var(--bus-size); }
+  html.portrait #split { width: auto; height: calc(.5 * var(--vh)); cursor: row-resize; }
+  html.portrait #split::before { inset: calc(-1 * var(--vh)) 0; }
+  html.portrait #split span { width: calc(8 * var(--vw)); height: calc(.35 * var(--vh)); }
+  html.portrait #board.sized #bus { width: auto; height: var(--bus-size); }
 </style>
 </head>
 <body>
@@ -292,6 +305,7 @@
     </div>
     <div id="rows"></div>
   </div>
+  <div id="split" title="Ziehen: Breite der Bus-Spalte ändern · Doppelklick: Standard"><span></span></div>
   <aside id="bus">
     <div class="bhead"><span id="busHead">Bus</span><span id="busTitle">Winterthur, Technikum</span></div>
     <div id="busrows"></div>
@@ -301,7 +315,6 @@
 <div id="foot">
   <svg viewBox="0 0 40 20" aria-hidden="true"><path d="M4 3h26c4 0 7 3 8 7l1 5H2V5a2 2 0 0 1 2-2z" fill="#fff"/><rect x="6" y="6" width="5" height="4" rx="1" fill="#2d3480"/><rect x="14" y="6" width="5" height="4" rx="1" fill="#2d3480"/><rect x="22" y="6" width="5" height="4" rx="1" fill="#2d3480"/><path d="M31 6h3l2 4h-5z" fill="#2d3480"/><circle cx="9" cy="17" r="2" fill="#fff"/><circle cx="30" cy="17" r="2" fill="#fff"/></svg>
   <span>built by <b>Leo</b> &amp; <b>Claude</b> <span class="heart">♥</span> · Feedback welcome → <b>Leo Pavlovic</b></span>
-  <span class="fun" id="fun"></span>
 </div>
 
 <div id="detail">
@@ -599,21 +612,6 @@ async function loadBus() {
   renderBus();
 }
 
-/* ---------------- Fusszeile ---------------- */
-const FUN = [
-  "Kein Zug wurde beim Bau dieser Tafel verpasst. Fast.",
-  "Pünktlicher als die Kaffeemaschine.",
-  "Läuft auf JavaScript, Kaffee und Schweizer Präzision.",
-  "Bei Verspätung: Werkzeug aufräumen.",
-  "Wer das liest, hat noch Zeit bis zum Zug.",
-  "Karte hinhalten, Verbindung sehen, losrennen.",
-];
-let funI = Math.floor(Math.random() * FUN.length);
-function rotateFun() {
-  const el = $("#fun");
-  el.style.opacity = 0;
-  setTimeout(() => { el.textContent = FUN[funI++ % FUN.length]; el.style.opacity = 1; }, 600);
-}
 async function loadBoard() {
   try {
     boardData = await Tafel.stationboard(CFG, "board");
@@ -1041,6 +1039,46 @@ function applyView() {
   html.style.setProperty("--ts", scale);
 }
 
+
+/* ---------------- Trennbalken verschieben (pro Bildschirm gespeichert) ---------------- */
+function applyBusSize() {
+  const v = +CFG.bus_size || 0;
+  $("#board").classList.toggle("sized", v > 0);
+  if (v > 0) $("#board").style.setProperty("--bus-size", v + "%");
+}
+// Bildschirm-Koordinaten in Seiten-Koordinaten umrechnen (bei gedrehter Anzeige nötig)
+function logical(e) {
+  const o = document.documentElement;
+  if (o.classList.contains("rot90")) return { x: e.clientY, y: innerWidth - e.clientX };
+  if (o.classList.contains("rot270")) return { x: innerHeight - e.clientY, y: e.clientX };
+  return { x: e.clientX, y: e.clientY };
+}
+(function splitter() {
+  const sp = $("#split");
+  let dragging = false;
+  const move = e => {
+    if (!dragging) return;
+    const b = $("#board"), p = pos(b), q = logical(e);
+    const portrait = document.documentElement.classList.contains("portrait");
+    const frac = portrait ? (p.y + b.offsetHeight - q.y) / b.offsetHeight : (p.x + b.offsetWidth - q.x) / b.offsetWidth;
+    CFG.bus_size = Math.round(Math.max(12, Math.min(65, frac * 100)) * 10) / 10;
+    applyBusSize();
+    renderBoardNow(); renderBusNow();
+  };
+  const end = () => {
+    if (!dragging) return;
+    dragging = false; sp.classList.remove("drag");
+    const s = Tafel.load(); s.bus_size = CFG.bus_size; Tafel.save(s);
+    renderBoard({ instant: true }); renderBus({ instant: true });
+  };
+  sp.addEventListener("pointerdown", e => { if (PREVIEW) return; dragging = true; sp.classList.add("drag"); sp.setPointerCapture(e.pointerId); e.preventDefault(); });
+  sp.addEventListener("pointermove", move);
+  sp.addEventListener("pointerup", end);
+  sp.addEventListener("pointercancel", end);
+  sp.addEventListener("click", e => e.stopPropagation());
+  sp.addEventListener("dblclick", e => { e.stopPropagation(); CFG.bus_size = 0; const s = Tafel.load(); s.bus_size = 0; Tafel.save(s); applyBusSize(); renderBoard({ instant: true }); renderBus({ instant: true }); });
+})();
+
 /* ---------------- Start ---------------- */
 (function start() {
   if (Tafel.importFromHash()) CFG = Tafel.load();
@@ -1049,6 +1087,7 @@ function applyView() {
   if (P.get("anim")) CFG.departure_animation = P.get("anim");
   if (P.get("station")) { CFG.station = P.get("station"); CFG.stationId = ""; }
   applyView();
+  applyBusSize();
   curT = setTimeout(() => document.body.classList.add("nocursor"), 6000);
   $("#title").textContent = CFG.title || CFG.station || "Abfahrt";
   setInterval(() => { if (layout() === "pages") { page++; renderBoard({ noMove: true }); } }, Math.max(4, +CFG.page_seconds || 10) * 1000);
@@ -1057,7 +1096,6 @@ function applyView() {
   $("#busTitle").textContent = CFG.bus_title || CFG.bus_station || "";
   $("#busHead").textContent = (CFG.bus_types || ["bus"]).includes("tram") && !(CFG.bus_types || []).includes("bus") ? "Tram" : "Bus";
   if (CFG.footer === false) $("#foot").hidden = true;
-  rotateFun(); setInterval(rotateFun, 20000);
   tickClock(); setInterval(tickClock, 1000);
   requestAnimationFrame(analog);
   loadBoard(); setInterval(loadBoard, 30000);

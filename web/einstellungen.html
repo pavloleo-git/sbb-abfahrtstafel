@@ -173,6 +173,8 @@
       <div class="checks" id="busTypes">
         <label><input type="checkbox" value="bus"> Bus</label><label><input type="checkbox" value="tram"> Tram</label><label><input type="checkbox" value="train"> Zug</label>
       </div></div>
+    <div class="row"><label for="busSize">Breite der Spalte<small>auch direkt auf der Tafel: Trennbalken ziehen, Doppelklick = Standard</small></label>
+      <div class="range"><input type="range" id="busSize" min="0" max="65" step="1" data-k="bus_size" data-num><b id="busSizeVal"></b></div></div>
     <div class="row"><label for="busLines">Nur Linien<small>Komma getrennt, leer = alle</small></label><input type="text" id="busLines" data-k="bus_lines" placeholder="z.B. 1, 2, 5"></div>
   </section>
 
@@ -252,6 +254,7 @@ function commit() {
 }
 
 /* ------- einfache Felder ------- */
+function busSizeLabel() { $("#busSizeVal").textContent = +S.bus_size > 0 ? Math.round(S.bus_size) + " %" : "Standard"; }
 function bindFields() {
   $$("[data-k]").forEach(el => {
     const k = el.dataset.k, v = getPath(S, k);
@@ -261,10 +264,12 @@ function bindFields() {
       if (el.dataset.num !== undefined) val = +val || 0;
       setPath(S, k, val);
       if (k === "textScale") $("#tsVal").textContent = val + " %";
+      if (k === "bus_size") { if (val > 0 && val < 12) { val = 12; el.value = 12; setPath(S, k, 12); } busSizeLabel(); }
       commit();
     });
   });
   $("#tsVal").textContent = (S.textScale || 100) + " %";
+  busSizeLabel();
   $$("[data-radio]").forEach(box => {
     const k = box.dataset.radio;
     box.querySelectorAll("input").forEach(r => {
