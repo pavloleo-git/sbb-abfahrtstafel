@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Einstellungen · Abfahrtstafel</title>
+<script src="tafel-core.js"></script>
+<style>
+  :root { --blue: #2d3480; --dark: #1b2063; --bg: #eef0f7; --card: #fff; --ink: #141b63; --muted: #5f6488; --line: #dde0ec; --red: #eb0000; --y: #ffde15; --ok: #0a8a3a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  header { position: sticky; top: 0; z-index: 30; background: var(--blue); color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; }
+  header .saved { font-size: 13px; opacity: 0; transition: opacity .3s; }
+  header .saved.on { opacity: .85; }
+  header .sp { flex: 1; }
+  header a.open { background: #fff; color: var(--blue); text-decoration: none; font-weight: 700; padding: 8px 16px; border-radius: 8px; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 20px 0; max-width: 1180px; margin: 0 auto; }
+  nav a { font-size: 14px; color: var(--blue); text-decoration: none; padding: 6px 12px; background: #fff; border-radius: 999px; border: 1px solid var(--line); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 16px 20px 80px; display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: start; }
+  @media (max-width: 980px) { .wrap { grid-template-columns: 1fr; } .preview { position: static !important; } }
+  section { background: var(--card); border-radius: 14px; box-shadow: 0 2px 10px rgba(20,27,99,.07); padding: 18px 20px; margin-bottom: 18px; scroll-margin-top: 70px; }
+  section h2 { font-size: 18px; margin: 0 0 4px; }
+  section > p.lead { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  .row { display: grid; grid-template-columns: 210px 1fr; gap: 6px 16px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  @media (max-width: 620px) { .row { grid-template-columns: 1fr; } }
+  .row > label:first-child, .row > .lbl { font-weight: 700; font-size: 15px; }
+  .row small, .hint { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+  input[type=text], input[type=password], input[type=number], select, textarea { width: 100%; font: inherit; color: var(--ink); padding: 9px 11px; border: 1px solid #c9cce0; border-radius: 8px; background: #fff; }
+  textarea { min-height: 64px; resize: vertical; }
+  input[type=number] { width: 110px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  .checks label { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
+  .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid #c9cce0; border-radius: 9px; overflow: hidden; }
+  .seg label { position: relative; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg span { display: block; padding: 8px 14px; font-size: 14px; cursor: pointer; border-left: 1px solid #c9cce0; }
+  .seg label:first-child span { border-left: 0; }
+  .seg input:checked + span { background: var(--blue); color: #fff; }
+  .seg input:focus-visible + span { outline: 2px solid var(--y); }
+  .range { display: flex; align-items: center; gap: 12px; }
+  .range input { flex: 1; }
+  .range b { width: 54px; text-align: right; }
+  .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
+  .switch input { width: 44px; height: 24px; appearance: none; background: #c9cce0; border-radius: 999px; position: relative; cursor: pointer; transition: background .2s; margin: 0; flex: none; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; background: #fff; border-radius: 50%; transition: left .2s; }
+  .switch input:checked { background: var(--blue); }
+  .switch input:checked::after { left: 23px; }
+  .ac { position: relative; }
+  .sugg { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; background: #fff; border: 1px solid #c9cce0; border-top: 0; border-radius: 0 0 8px 8px; box-shadow: 0 8px 20px rgba(20,27,99,.15); list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; }
+  .sugg li { padding: 9px 12px; cursor: pointer; border-top: 1px solid var(--line); }
+  .sugg li:first-child { border-top: 0; }
+  .sugg li:hover, .sugg li.act { background: var(--bg); }
+  .sugg li small { color: var(--muted); margin-left: 6px; }
+  button, .btn { font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; background: var(--blue); color: #fff; text-decoration: none; display: inline-block; }
+  button.ghost, .btn.ghost { background: #fff; color: var(--blue); box-shadow: inset 0 0 0 1.5px var(--blue); }
+  button.danger { background: #fff; color: var(--red); box-shadow: inset 0 0 0 1.5px var(--red); }
+  button.small { padding: 5px 10px; font-size: 13px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .msg { font-size: 14px; font-weight: 700; }
+  .msg.ok { color: var(--ok); } .msg.bad { color: var(--red); }
+  .keyrow { display: flex; gap: 8px; }
+  .keyrow input { flex: 1; }
+  /* Karten */
+  table.cards { width: 100%; border-collapse: collapse; font-size: 15px; }
+  table.cards th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 6px 8px; border-bottom: 2px solid var(--line); }
+  table.cards td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  table.cards td.code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; color: var(--muted); }
+  table.cards td.act { text-align: right; white-space: nowrap; }
+  table.cards .via { color: var(--muted); font-size: 13px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .cardform { margin-top: 14px; background: var(--bg); border-radius: 12px; padding: 14px 16px; }
+  .cardform h3 { margin: 0 0 6px; font-size: 16px; }
+  .cardform .row { border-top-color: #dfe2ef; }
+  .scanbox { display: flex; gap: 8px; align-items: center; }
+  .scanbox input { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .scanbox input.listening { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(45,52,128,.2); }
+  .vias { display: grid; gap: 6px; }
+  .vias .v { display: flex; gap: 6px; }
+  .vias .v .ac { flex: 1; }
+  /* Vorschau */
+  .preview { position: sticky; top: 70px; }
+  .preview .frame { background: #000; border-radius: 10px; overflow: hidden; position: relative; box-shadow: 0 6px 24px rgba(20,27,99,.25); }
+  .preview iframe { border: 0; position: absolute; left: 0; top: 0; transform-origin: top left; pointer-events: none; }
+  .preview .cap { font-size: 13px; color: var(--muted); margin-top: 8px; display: flex; justify-content: space-between; gap: 10px; }
+  code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Einstellungen Abfahrtstafel</h1>
+  <span class="saved" id="saved">✓ gespeichert</span>
+  <span class="sp"></span>
+  <a class="open" href="index.html">Tafel öffnen →</a>
+</header>
+<nav>
+  <a href="#ort">Bahnhof</a><a href="#filter">Filter</a><a href="#ansicht">Ansicht</a><a href="#bus">Bus / Tram</a>
+  <a href="#zug">Zugdetails</a><a href="#karten">Karten</a><a href="#sichern">Sichern &amp; übertragen</a>
+</nav>
+
+<div class="wrap">
+<main>
+  <section id="ort">
+    <h2>Bahnhof oder Haltestelle</h2>
+    <p class="lead">Für welche Station die grosse Tafel die Abfahrten zeigt.</p>
+    <div class="row"><label for="station">Station</label>
+      <div class="ac"><input type="text" id="station" data-ac="station" autocomplete="off" placeholder="z.B. Winterthur"><small id="stationInfo"></small></div></div>
+    <div class="row"><label for="title">Titel oben<small>leer = Name der Station</small></label><input type="text" id="title" data-k="title" placeholder="z.B. Werkstatt Technikum"></div>
+    <div class="row"><span class="lbl">Verkehrsmittel</span>
+      <div class="checks" id="transport">
+        <label><input type="checkbox" value="train"> Zug</label><label><input type="checkbox" value="tram"> Tram</label>
+        <label><input type="checkbox" value="bus"> Bus</label><label><input type="checkbox" value="ship"> Schiff</label>
+        <label><input type="checkbox" value="cableway"> Seilbahn</label>
+      </div></div>
+  </section>
+
+  <section id="filter">
+    <h2>Verbindungen filtern</h2>
+    <p class="lead">Nur bestimmte Abfahrten zeigen. Leere Felder heissen «alles zeigen».</p>
+    <div class="row"><span class="lbl">Zugarten</span>
+      <div class="checks">
+        <label><input type="checkbox" data-k="filter.fern"> Fernverkehr (IC, IR, EC …)</label>
+        <label><input type="checkbox" data-k="filter.regio"> Regio (RE, R …)</label>
+        <label><input type="checkbox" data-k="filter.sbahn"> S-Bahn</label>
+      </div></div>
+    <div class="row"><label for="fInc">Nur Richtung<small>Ziel oder Halt enthält eines dieser Wörter, mit Komma trennen</small></label><input type="text" id="fInc" data-k="filter.include" placeholder="z.B. Zürich, St. Gallen"></div>
+    <div class="row"><label for="fExc">Ziele ausblenden<small>Komma getrennt</small></label><input type="text" id="fExc" data-k="filter.exclude" placeholder="z.B. Bülach"></div>
+    <div class="row"><label for="fPl">Nur Gleise / Kanten<small>Komma getrennt</small></label><input type="text" id="fPl" data-k="filter.platforms" placeholder="z.B. 3, 4, 5"></div>
+    <div class="row"><span class="lbl">Ausfälle</span><label class="switch"><input type="checkbox" data-k="filter.hideCancelled"> ausgefallene Züge ausblenden</label></div>
+  </section>
+
+  <section id="ansicht">
+    <h2>Ansicht</h2>
+    <p class="lead">Darstellung auf dem Bildschirm. Die Vorschau rechts zeigt die Änderungen sofort.</p>
+    <div class="row"><span class="lbl">Bildschirm</span>
+      <div class="seg" data-radio="orientation">
+        <label><input type="radio" name="orientation" value="auto"><span>Automatisch</span></label>
+        <label><input type="radio" name="orientation" value="landscape"><span>Querformat</span></label>
+        <label><input type="radio" name="orientation" value="portrait"><span>Hochformat</span></label>
+        <label><input type="radio" name="orientation" value="rot90"><span>Gedreht ↻ 90°</span></label>
+        <label><input type="radio" name="orientation" value="rot270"><span>Gedreht ↺ 90°</span></label>
+      </div>
+      <small style="grid-column:2">«Gedreht»: wenn der Bildschirm hochkant hängt, der Computer aber quer ausgibt (z.B. Raspberry Pi ohne Drehung).</small></div>
+    <div class="row"><label for="ts">Textgrösse</label><div class="range"><input type="range" id="ts" min="60" max="180" step="5" data-k="textScale" data-num><b id="tsVal">100 %</b></div></div>
+    <div class="row"><span class="lbl">Darstellung</span>
+      <div class="seg" data-radio="layout">
+        <label><input type="radio" name="layout" value="list"><span>Eine Liste</span></label>
+        <label><input type="radio" name="layout" value="columns"><span>Zwei Spalten</span></label>
+        <label><input type="radio" name="layout" value="pages"><span>Seiten blättern</span></label>
+      </div></div>
+    <div class="row"><label for="ps">Seitenwechsel alle<small>nur bei «Seiten blättern»</small></label><div><input type="number" id="ps" min="4" max="60" data-k="page_seconds" data-num> Sekunden</div></div>
+    <div class="row"><label for="rows">Max. Zeilen<small>0 = so viele wie Platz haben</small></label><input type="number" id="rows" min="0" max="40" data-k="rows" data-num></div>
+    <div class="row"><span class="lbl">Abfahrts-Animation</span>
+      <div class="seg" data-radio="departure_animation">
+        <label><input type="radio" name="departure_animation" value="left"><span>nach links</span></label>
+        <label><input type="radio" name="departure_animation" value="right"><span>nach rechts</span></label>
+        <label><input type="radio" name="departure_animation" value="off"><span>aus</span></label>
+      </div></div>
+    <div class="row"><label for="gl">Detail-Anzeige<small>wie lange Zug-Details und «Meine Verbindung» offen bleiben</small></label><div><input type="number" id="gl" min="5" max="60" data-k="glance_seconds" data-num> Sekunden</div></div>
+    <div class="row"><label for="st">Störungs-Text<small>rotes Band oben; leer = nur automatische Ausfall-Meldungen</small></label><textarea id="st" data-k="stoerung" placeholder="z.B. Störung: Bauarbeiten zwischen Winterthur und Frauenfeld"></textarea></div>
+    <div class="row"><span class="lbl">Fusszeile</span><label class="switch"><input type="checkbox" data-k="footer"> «built by Leo &amp; Claude» zeigen</label></div>
+  </section>
+
+  <section id="bus">
+    <h2>Bus- / Tram-Spalte</h2>
+    <p class="lead">Zweite Spalte rechts (im Hochformat unten) mit einer Bus- oder Tramhaltestelle.</p>
+    <div class="row"><span class="lbl">Anzeigen</span><label class="switch"><input type="checkbox" data-k="bus_panel"> Spalte zeigen</label></div>
+    <div class="row"><label for="busStation">Haltestelle</label>
+      <div class="ac"><input type="text" id="busStation" data-ac="bus_station" autocomplete="off" placeholder="z.B. Winterthur, Technikum"><small id="busInfo"></small></div></div>
+    <div class="row"><label for="busTitle">Titel<small>leer = Name der Haltestelle</small></label><input type="text" id="busTitle" data-k="bus_title"></div>
+    <div class="row"><span class="lbl">Verkehrsmittel</span>
+      <div class="checks" id="busTypes">
+        <label><input type="checkbox" value="bus"> Bus</label><label><input type="checkbox" value="tram"> Tram</label><label><input type="checkbox" value="train"> Zug</label>
+      </div></div>
+    <div class="row"><label for="busLines">Nur Linien<small>Komma getrennt, leer = alle</small></label><input type="text" id="busLines" data-k="bus_lines" placeholder="z.B. 1, 2, 5"></div>
+  </section>
+
+  <section id="zug">
+    <h2>Zugdetails (Wagenreihung)</h2>
+    <p class="lead">Tippt man auf eine Abfahrt, zeigt die Tafel die Wagenreihung mit Sektoren. Dafür braucht es einen kostenlosen API-Key von
+      <a href="https://api-manager.opentransportdata.swiss/" target="_blank" rel="noopener">opentransportdata.swiss</a> (API «Train Formation Service»). Ohne Key gibt es gelb markierte Beispiel-Reihungen.</p>
+    <div class="row"><label for="key">Eigener API-Key<small>bleibt nur in diesem Browser gespeichert</small></label>
+      <div><div class="keyrow"><input type="password" id="key" data-k="formation_key" autocomplete="off" spellcheck="false" placeholder="eyJ… oder 57c5…"><button type="button" class="ghost small" id="keyShow">zeigen</button><button type="button" class="small" id="keyTest">Testen</button></div>
+      <span class="msg" id="keyMsg"></span></div></div>
+    <div class="row"><span class="lbl">Ohne eigenen Key</span><label class="switch"><input type="checkbox" data-k="formation_proxy"> Key der Webseite benutzen, falls dort einer hinterlegt ist (Netlify-Function)</label></div>
+    <div class="row"><span class="lbl">Reihenfolge</span>
+      <div class="seg" data-radio="formation_order">
+        <label><input type="radio" name="formation_order" value="a_left"><span>Sektor A links</span></label>
+        <label><input type="radio" name="formation_order" value="a_right"><span>Sektor A rechts</span></label>
+        <label><input type="radio" name="formation_order" value="api"><span>Fahrtrichtung</span></label>
+      </div></div>
+  </section>
+
+  <section id="karten">
+    <h2>Karten («Meine Verbindung»)</h2>
+    <p class="lead">Wer seine Karte an den USB-Leser hält, sieht auf der Tafel seine Verbindung. Die Karten sind in <b>diesem Browser</b> gespeichert.
+      Für einen anderen Bildschirm: unten bei «Sichern &amp; übertragen» den Link kopieren.</p>
+    <div class="row"><span class="lbl">Kartenleser</span><label class="switch"><input type="checkbox" data-k="card_reader"> USB-Leser benutzen (tippt die Karten-Nr. wie eine Tastatur)</label></div>
+    <div id="cardList"></div>
+    <div class="btns" style="margin-top:12px"><button type="button" id="cardNew">+ Karte hinzufügen</button></div>
+
+    <div class="cardform" id="cardForm" hidden>
+      <h3 id="cfTitle">Neue Karte</h3>
+      <div class="row"><label for="cfCode">Karten-Nr.<small>ins Feld klicken und Karte an den Leser halten, oder Nummer eintippen</small></label>
+        <div class="scanbox"><input type="text" id="cfCode" autocomplete="off" spellcheck="false" placeholder="z.B. 0438AE…"></div></div>
+      <div class="row"><label for="cfName">Name<small>erscheint auf der Tafel</small></label><input type="text" id="cfName" placeholder="z.B. Leo"></div>
+      <div class="row"><label for="cfFrom">Von</label><div class="ac"><input type="text" id="cfFrom" data-ac="cf" autocomplete="off"></div></div>
+      <div class="row"><label for="cfTo">Nach</label><div class="ac"><input type="text" id="cfTo" data-ac="cf" autocomplete="off" placeholder="z.B. Zürich HB"></div></div>
+      <div class="row"><span class="lbl">Via<small>optional, bis 5</small></span><div class="vias" id="cfVias"></div></div>
+      <div class="btns"><button type="button" id="cfSave">Speichern</button><button type="button" class="ghost" id="cfCancel">Abbrechen</button><span class="msg" id="cfMsg"></span></div>
+    </div>
+  </section>
+
+  <section id="sichern">
+    <h2>Sichern &amp; übertragen</h2>
+    <p class="lead">Ohne Server liegt alles im Browser. Mit dem Link oder der Datei überträgst du die Einstellungen samt Karten auf den Tafel-Computer.</p>
+    <div class="row"><span class="lbl">Link für anderes Gerät</span>
+      <div><div class="btns"><button type="button" id="linkCopy">Link kopieren</button><label class="checks"><label><input type="checkbox" id="linkKey"> API-Key mitnehmen</label></label></div>
+      <small>Den Link auf dem Tafel-Computer öffnen, dann sind alle Einstellungen dort gespeichert.</small>
+      <input type="text" id="linkOut" readonly hidden style="margin-top:6px"></div></div>
+    <div class="row"><span class="lbl">Datei</span>
+      <div class="btns"><button type="button" class="ghost" id="exp">Exportieren (.json)</button><label class="btn ghost" for="imp">Importieren …</label><input type="file" id="imp" accept=".json,application/json" hidden></div></div>
+    <div class="row"><span class="lbl">Demo-Modus</span><label class="switch"><input type="checkbox" data-k="demo"> Testdaten statt echter Fahrplan (zum Ausprobieren ohne Internet)</label></div>
+    <div class="row"><span class="lbl">Zurücksetzen</span><div class="btns"><button type="button" class="danger" id="reset">Alles auf Standard</button><small>Karten bleiben erhalten</small></div></div>
+  </section>
+</main>
+
+<aside class="preview">
+  <div class="frame" id="frame"><iframe id="pv" src="index.html?preview=1" title="Vorschau der Tafel"></iframe></div>
+  <div class="cap"><span>Vorschau (live)</span><a href="index.html" target="_blank" rel="noopener">in neuem Tab öffnen</a></div>
+</aside>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+if (Tafel.importFromHash()) setTimeout(() => flash("✓ Einstellungen vom Link übernommen"), 300);
+let S = Tafel.load();
+
+function getPath(o, p) { return p.split(".").reduce((a, k) => a == null ? a : a[k], o); }
+function setPath(o, p, v) { const ks = p.split("."); let a = o; ks.slice(0, -1).forEach(k => { a[k] = a[k] || {}; a = a[k]; }); a[ks[ks.length - 1]] = v; }
+
+let savedT = null;
+function flash(t) { const el = $("#saved"); el.textContent = t || "✓ gespeichert"; el.classList.add("on"); clearTimeout(savedT); savedT = setTimeout(() => el.classList.remove("on"), 1800); }
+let pvT = null;
+function commit() {
+  Tafel.save(S); flash();
+  // Vorschau neu laden (kurz verzögert, damit Tippen nicht dauernd neu lädt)
+  clearTimeout(pvT); pvT = setTimeout(() => { $("#pv").src = "index.html?preview=1&t=" + Date.now(); sizePreview(); }, 600);
+}
+
+/* ------- einfache Felder ------- */
+function bindFields() {
+  $$("[data-k]").forEach(el => {
+    const k = el.dataset.k, v = getPath(S, k);
+    if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? "";
+    el.addEventListener(el.type === "checkbox" || el.type === "range" ? "input" : "input", () => {
+      let val = el.type === "checkbox" ? el.checked : el.value;
+      if (el.dataset.num !== undefined) val = +val || 0;
+      setPath(S, k, val);
+      if (k === "textScale") $("#tsVal").textContent = val + " %";
+      commit();
+    });
+  });
+  $("#tsVal").textContent = (S.textScale || 100) + " %";
+  $$("[data-radio]").forEach(box => {
+    const k = box.dataset.radio;
+    box.querySelectorAll("input").forEach(r => {
+      r.checked = r.value === String(S[k]);
+      r.addEventListener("change", () => { S[k] = r.value; commit(); });
+    });
+  });
+  const multi = (id, key) => {
+    $$(`#${id} input`).forEach(c => {
+      c.checked = (S[key] || []).includes(c.value);
+      c.addEventListener("change", () => { S[key] = $$(`#${id} input`).filter(x => x.checked).map(x => x.value); commit(); });
+    });
+  };
+  multi("transport", "transport");
+  multi("busTypes", "bus_types");
+}
+
+/* ------- Stationssuche (transport.opendata.ch, geht direkt aus dem Browser) ------- */
+function autocomplete(input, onPick) {
+  let ul = null, t = null, items = [], act = -1;
+  const close = () => { if (ul) ul.remove(); ul = null; act = -1; };
+  input.addEventListener("input", () => {
+    clearTimeout(t);
+    const v = input.value.trim();
+    if (v.length < 2) { close(); return; }
+    t = setTimeout(async () => {
+      try {
+        const d = await Tafel.locations(S, v);
+        items = (d.stations || []).filter(x => x.name).slice(0, 8);
+        if (document.activeElement !== input) return;
+        close();
+        if (!items.length) return;
+        ul = document.createElement("ul"); ul.className = "sugg";
+        ul.innerHTML = items.map(x => `<li>${esc(x.name)}${x.id ? `<small>${esc(x.id)}</small>` : ""}</li>`).join("");
+        [...ul.children].forEach((li, i) => li.addEventListener("mousedown", e => { e.preventDefault(); pick(i); }));
+        input.parentNode.appendChild(ul);
+      } catch (e) { close(); }
+    }, 220);
+  });
+  function pick(i) { const x = items[i]; if (!x) return; input.value = x.name; close(); onPick && onPick(x); }
+  input.addEventListener("keydown", e => {
+    if (!ul) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); act = (act + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      [...ul.children].forEach((li, i) => li.classList.toggle("act", i === act));
+    } else if (e.key === "Enter") { e.preventDefault(); pick(act < 0 ? 0 : act); }
+    else if (e.key === "Escape") close();
+  });
+  input.addEventListener("blur", () => setTimeout(close, 150));
+}
+function stationField(input, nameKey, idKey, info) {
+  input.value = S[nameKey] || "";
+  const show = () => { info.textContent = S[idKey] ? "Haltestellen-Nr. " + S[idKey] : ""; };
+  show();
+  autocomplete(input, x => { S[nameKey] = x.name; S[idKey] = x.id || ""; show(); commit(); });
+  input.addEventListener("change", () => {
+    // von Hand geändert, ohne Vorschlag zu wählen: nach Name suchen
+    if (input.value.trim() !== S[nameKey]) { S[nameKey] = input.value.trim(); S[idKey] = ""; show(); commit(); }
+  });
+}
+
+/* ------- API-Key ------- */
+$("#keyShow").addEventListener("click", () => { const k = $("#key"); k.type = k.type === "password" ? "text" : "password"; $("#keyShow").textContent = k.type === "password" ? "zeigen" : "verbergen"; });
+$("#keyTest").addEventListener("click", async () => {
+  const m = $("#keyMsg"); const key = $("#key").value.trim();
+  if (!key) { m.className = "msg bad"; m.textContent = "Zuerst einen Key eintragen."; return; }
+  m.className = "msg"; m.textContent = "teste …";
+  try { const r = await Tafel.testKey(key); m.className = "msg " + (r.ok ? "ok" : "bad"); m.textContent = r.msg; }
+  catch (e) { m.className = "msg bad"; m.textContent = "Keine Verbindung zur API (" + e.message + ")"; }
+});
+
+/* ------- Karten ------- */
+let editing = null;   // Code der Karte, die gerade bearbeitet wird (null = neu)
+function renderCards() {
+  const cards = S.cards || {};
+  const keys = Object.keys(cards);
+  $("#cardList").innerHTML = keys.length ? `<table class="cards"><thead><tr><th>Name</th><th>Strecke</th><th>Karte</th><th></th></tr></thead><tbody>${
+    keys.map(k => { const c = cards[k]; const v = Tafel.viaList(c.via);
+      return `<tr><td><b>${esc(c.name || "–")}</b></td><td>${esc(c.from)} → ${esc(c.to)}${v.length ? `<div class="via">via ${esc(v.join(", "))}</div>` : ""}</td>
+        <td class="code" title="${esc(k)}">…${esc(k.slice(-6))}</td>
+        <td class="act"><button type="button" class="ghost small" data-edit="${esc(k)}">Bearbeiten</button> <button type="button" class="danger small" data-del="${esc(k)}">Löschen</button></td></tr>`; }).join("")
+  }</tbody></table>` : `<div class="empty">Noch keine Karten registriert.</div>`;
+  $$("[data-edit]").forEach(b => b.addEventListener("click", () => openCardForm(b.dataset.edit)));
+  $$("[data-del]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.del, c = S.cards[k];
+    if (!confirm(`Karte von ${c.name || "…" + k.slice(-4)} (${c.from} → ${c.to}) löschen?`)) return;
+    delete S.cards[k]; commit(); renderCards();
+  }));
+}
+function viaInput(val) {
+  const d = document.createElement("div"); d.className = "v";
+  d.innerHTML = `<div class="ac"><input type="text" autocomplete="off" placeholder="Via"></div><button type="button" class="ghost small">✕</button>`;
+  const inp = d.querySelector("input"); inp.value = val || ""; autocomplete(inp);
+  d.querySelector("button").addEventListener("click", () => { d.remove(); viaAddBtn(); });
+  return d;
+}
+function viaAddBtn() {
+  const box = $("#cfVias");
+  box.querySelectorAll(".addv").forEach(x => x.remove());
+  if (box.querySelectorAll(".v").length >= 5) return;
+  const b = document.createElement("button"); b.type = "button"; b.className = "ghost small addv"; b.textContent = "+ Via"; b.style.justifySelf = "start";
+  b.addEventListener("click", () => { box.insertBefore(viaInput(""), b); viaAddBtn(); box.querySelector(".v:last-of-type input").focus(); });
+  box.appendChild(b);
+}
+function openCardForm(code, prefillCode) {
+  editing = code || null;
+  const c = code ? S.cards[code] : { name: "", from: S.station || "", to: "", via: [] };
+  $("#cfTitle").textContent = code ? "Karte bearbeiten" : "Neue Karte";
+  $("#cfCode").value = code || prefillCode || "";
+  $("#cfName").value = c.name || ""; $("#cfFrom").value = c.from || ""; $("#cfTo").value = c.to || "";
+  $("#cfVias").innerHTML = ""; Tafel.viaList(c.via).forEach(v => $("#cfVias").appendChild(viaInput(v))); viaAddBtn();
+  $("#cfMsg").textContent = "";
+  $("#cardForm").hidden = false;
+  $("#cardForm").scrollIntoView({ behavior: "smooth", block: "center" });
+  (code || prefillCode ? $("#cfName") : $("#cfCode")).focus();
+}
+// USB-Leser tippt Nummer + Enter ins Feld
+$("#cfCode").addEventListener("focus", () => $("#cfCode").classList.add("listening"));
+$("#cfCode").addEventListener("blur", () => $("#cfCode").classList.remove("listening"));
+$("#cfCode").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#cfCode").value = Tafel.normCode($("#cfCode").value); $("#cfName").focus(); } });
+$("#cardNew").addEventListener("click", () => openCardForm(null));
+$("#cfCancel").addEventListener("click", () => { $("#cardForm").hidden = true; });
+$("#cfSave").addEventListener("click", () => {
+  const code = Tafel.normCode($("#cfCode").value), m = $("#cfMsg");
+  const from = $("#cfFrom").value.trim(), to = $("#cfTo").value.trim();
+  m.className = "msg bad";
+  if (code.length < 4) { m.textContent = "Karten-Nr. fehlt (mind. 4 Zeichen)."; return; }
+  if (!from || !to) { m.textContent = "Von und Nach angeben."; return; }
+  const other = Object.keys(S.cards || {}).find(k => Tafel.normCode(k) === code && k !== editing);
+  if (other && !confirm("Diese Karte ist schon registriert. Überschreiben?")) return;
+  S.cards = S.cards || {};
+  if (editing && editing !== code) delete S.cards[editing];
+  if (other) delete S.cards[other];
+  S.cards[code] = { name: $("#cfName").value.trim().slice(0, 40), from, to, via: $$("#cfVias .v input").map(i => i.value.trim()).filter(Boolean).slice(0, 5) };
+  commit(); renderCards();
+  $("#cardForm").hidden = true;
+  flash("✓ Karte gespeichert");
+});
+
+/* ------- Sichern & übertragen ------- */
+$("#linkCopy").addEventListener("click", async () => {
+  const url = Tafel.exportLink(S, $("#linkKey").checked);
+  const out = $("#linkOut"); out.hidden = false; out.value = url; out.select();
+  try { await navigator.clipboard.writeText(url); flash("✓ Link kopiert"); } catch (e) { flash("Link markiert, mit Ctrl+C kopieren"); }
+});
+$("#exp").addEventListener("click", () => {
+  const c = JSON.parse(JSON.stringify(S)); delete c.formation_key;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(c, null, 2)], { type: "application/json" }));
+  a.download = "abfahrtstafel-einstellungen.json"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+$("#imp").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const key = S.formation_key;
+    S = Tafel.merge(Tafel.DEFAULTS, data);
+    if (!S.formation_key) S.formation_key = key;
+    commit(); location.reload();
+  } catch (err) { alert("Datei konnte nicht gelesen werden: " + err.message); }
+});
+$("#reset").addEventListener("click", () => {
+  if (!confirm("Alle Einstellungen auf Standard zurücksetzen? Karten und API-Key bleiben.")) return;
+  const keep = { cards: S.cards, formation_key: S.formation_key };
+  S = Tafel.merge(Tafel.DEFAULTS, keep); commit(); location.reload();
+});
+
+/* ------- Vorschau ------- */
+function sizePreview() {
+  const o = S.orientation;
+  const portrait = o === "portrait" || o === "rot90" || o === "rot270";
+  const W = portrait ? 1080 : 1920, H = portrait ? 1920 : 1080;
+  const fr = $("#frame"), ifr = $("#pv");
+  const w = fr.clientWidth;
+  const scale = Math.min(w / W, portrait ? 640 / H : 1);
+  fr.style.height = Math.round(H * scale) + "px";
+  ifr.style.width = W + "px"; ifr.style.height = H + "px";
+  ifr.style.transform = `scale(${scale})`;
+  ifr.style.left = Math.round((w - W * scale) / 2) + "px";
+}
+/* ------- Start ------- */
+bindFields();
+stationField($("#station"), "station", "stationId", $("#stationInfo"));
+stationField($("#busStation"), "bus_station", "bus_stationId", $("#busInfo"));
+autocomplete($("#cfFrom")); autocomplete($("#cfTo"));
+renderCards();
+sizePreview();
+window.addEventListener("resize", sizePreview);
+// von der Tafel aus: einstellungen.html?karte=0438AE…#karten
+const pre = new URLSearchParams(location.search).get("karte");
+if (pre) {
+  const n = Tafel.normCode(pre);
+  const existing = Object.keys(S.cards || {}).find(k => Tafel.normCode(k) === n);
+  setTimeout(() => openCardForm(existing || null, existing ? null : n), 200);
+}
+</script>
+</body>
+</html>
