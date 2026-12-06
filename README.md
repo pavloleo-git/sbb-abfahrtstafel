@@ -8,6 +8,8 @@ Dazu gibt es **«Meine Verbindung»**: Wer seine Karte (Campuskarte, SwissPass, 
 
 Die ausführliche Anleitung (Hardware, NFC-Leser, Hotspot, Einstellungen) steht in **[ANLEITUNG.md](ANLEITUNG.md)**.
 
+**Neu (Test): Webseiten-Version ohne Python** im Ordner `web/`, mit Einstellungsseite, hostbar auf Netlify. Siehe **[WEBSEITE.md](WEBSEITE.md)**.
+
 ## Was ist wo?
 
 | Datei / Ordner | Inhalt |

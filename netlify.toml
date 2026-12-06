@@ -1,0 +1,15 @@
+# Netlify: statische Tafel aus dem Ordner web/ (kein Build nötig)
+[build]
+  publish = "web"
+  functions = "netlify/functions"
+
+# Optional: Wagenreihung mit dem Key der Webseite (Umgebungsvariable FORMATION_API_KEY in Netlify setzen)
+[[redirects]]
+  from = "/api/formation"
+  to = "/.netlify/functions/formation"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "no-cache"
