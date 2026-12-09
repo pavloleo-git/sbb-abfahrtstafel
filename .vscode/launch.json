@@ -1,0 +1,24 @@
+{
+  // In VS Code: links «Ausführen und Debuggen» (▶) wählen, oben «Tafel starten» auswählen, grüner Pfeil.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Tafel starten",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/server.py",
+      "args": ["--open"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Tafel starten (Testdaten)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/server.py",
+      "args": ["--demo", "--open"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ]
+}

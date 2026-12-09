@@ -7,11 +7,15 @@ venv/
 env/
 .env
 
-# Registrierte Karten (persönliche Daten, entstehen auf dem Pi)
+# Registrierte Karten und Einstellungen von /einstellungen (entstehen auf dem Tafel-Computer)
 cards.json
+cards.json.tmp
+settings.json
+settings.json.*
 
 # Editor / System
-.vscode/
+.vscode/*
+!.vscode/launch.json
 .idea/
 .DS_Store
 Thumbs.db

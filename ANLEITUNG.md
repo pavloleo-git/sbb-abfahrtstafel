@@ -32,7 +32,7 @@ Der QR-Code gilt 10 Minuten und nur für diese eine Karte.
 ![Neue Karte](docs/karte-registrieren.png)
 ![Handy-Formular](docs/handy-formular.png)
 
-Registrierte Karten stehen in `cards.json` auf dem Pi. Löschen geht, indem man den Eintrag dort entfernt.
+Registrierte Karten stehen in `cards.json` auf dem Tafel-Computer. Bearbeiten und löschen geht bequem auf der Seite **Einstellungen → Karten** (`/einstellungen`). Dort kann man eine Karte auch direkt am PC eintragen: «Karte lesen» drücken, Karte an den Leser halten, Strecke eintragen.
 
 #### Wie kommt das Handy zum Pi?
 
@@ -47,12 +47,17 @@ Das Handy muss den Pi im Netzwerk erreichen. Zwei Möglichkeiten:
 **Welche Karten gehen?** Karten mit fester UID, z.B. die ZHAW-Campuskarte (MIFARE DESFire EV3, 7-Byte-UID `04:…`). Nicht geeignet sind Karten mit Zufalls-UID (4 Bytes, beginnt mit `08`) und ältere LEGIC-prime-Karten. Testen mit der Handy-App «NFC Tools»: zweimal scannen, die Seriennummer muss gleich bleiben. Die Tafel liest nur die Nummer, keine Daten auf der Karte.
 
 **Welcher Leser?**
-- **ACR122U** (ca. 40 CHF): zuverlässig, liest DESFire sicher. `setup/install.sh` erkennt ihn und richtet das Leseprogramm `setup/nfc_reader.py` als Dienst ein.
-  - **Unter Windows:** `pip install pyscard`, dann in einem zweiten Terminal neben `python server.py` das Programm `python setup\nfc_reader.py` starten. Es meldet pro Karte, wie lange das Lesen dauerte (`[Leser … ms, an Tafel … ms]`).
+- **ACR122U** (ca. 40 CHF): zuverlässig, liest DESFire sicher. **Der Server liest ihn selbst**, ein zweites Programm braucht es nicht mehr. Einstecken genügt, auch während die Tafel schon läuft.
+  - **Windows:** `start.bat` doppelklicken (oder in VS Code ▶ «Tafel starten»). Fehlt das Paket `pyscard`, installiert der Server es beim ersten Start selbst.
+  - **Raspberry Pi:** `setup/install.sh` installiert `pcscd` und `python3-pyscard`.
+  - Zum Testen des Lesers allein: `python nfc_reader.py` zeigt die Nummer jeder Karte.
+  - In der Server-Konsole steht beim Start, ob der Leser aktiv ist (`[Leser] Bereit: ACS ACR122U …`), und auf der Einstellungsseite unter «Karten».
 - **Günstiger Leser mit «Keyboard-Emulation», 13.56 MHz** (ca. 15–25 CHF): tippt die Nummer wie eine Tastatur, braucht kein Zusatzprogramm. Darauf achten, dass er «ISO 14443A / MIFARE DESFire» lesen kann. Manche billigen Modelle lesen nur MIFARE Classic.
 
 **Wie schnell?** Die Karte sollte in unter einer Sekunde auf der Tafel erscheinen. Der Server schreibt mit, wo die Zeit hingeht: `[Scan] Karte …`, `[Tafel] Verbindungen …: aus Vorladen` oder `live geladen in … ms`, und `«Meine Verbindung» angezeigt … ms nach dem Scan`. Damit es schnell geht:
+- Der Leser meldet die Karte direkt im Server, ohne Umweg über ein zweites Programm.
 - Die Tafel bekommt einen Scan sofort per Push (kein Nachfragen alle 1.5 s mehr).
+- Die Abfahrten hält der Server im Hintergrund aktuell (alle 30 s, solange die Tafel offen ist). Die Tafel holt sie nur noch aus seinem Speicher, gekürzt und komprimiert.
 - Der Server lädt die Verbindungen aller registrierten Karten im Voraus, solange die Tafel offen ist (alle `prefetch_minutes` Minuten, nur zwischen `prefetch_hours`, Standard 5 Minuten und 6–20 Uhr; `0` schaltet es aus). Beim Scan zeigt die Tafel diese Daten sofort und holt im Hintergrund die neusten nach. transport.opendata.ch begrenzt die Anzahl Abfragen pro Tag, darum nicht zu klein einstellen.
 
 ### Alternative: QR-Ausweis auf dem Handy
@@ -82,13 +87,7 @@ Der Code enthält die Strecke selbst, deshalb muss nichts auf der Tafel eingetra
 2. Jede Person hält ihr Handy einmal an den Sticker, gibt «Von/Nach» ein und speichert.
 3. Ab dann: Handy an den Sticker halten, Link antippen, fertig.
 
-**Badge/Schlüsselanhänger mit USB-RFID-Leser.** Der Leser «tippt» die Kartennummer wie eine Tastatur. Unbekannte Karten zeigt die Tafel kurz an («Unbekannte Karte: 04A1…»). Diese Nummer in `config.json` unter `cards` eintragen:
-
-```json
-"cards": {
-  "04A1B2C3D4": { "name": "Leo", "from": "Winterthur", "to": "Zürich HB" }
-}
-```
+**Badge/Schlüsselanhänger mit USB-RFID-Leser.** Der Leser «tippt» die Kartennummer wie eine Tastatur. Das läuft genau gleich wie beim NFC-Leser: unbekannte Karte → QR-Code, oder in den Einstellungen eintragen.
 
 ## Installation auf dem Raspberry Pi
 
@@ -97,12 +96,11 @@ Der Code enthält die Strecke selbst, deshalb muss nichts auf der Tafel eingetra
 3. Im Terminal auf dem Pi: `bash ~/abfahrtstafel/setup/install.sh`
 4. Neu starten. Die Tafel startet von selbst im Vollbild.
 
-Zum Ausprobieren auf irgendeinem Computer (ohne Internet, mit Testdaten):
+## Starten auf Windows / Laptop
 
-```
-python3 server.py --demo
-```
-und dann http://localhost:8080 öffnen. Ohne `--demo` kommen die echten Daten.
+- **Doppelklick auf `start.bat`**: startet die Tafel samt Kartenleser und öffnet sie im Browser (F11 = Vollbild).
+- **In VS Code:** links «Ausführen und Debuggen» (▶), oben «Tafel starten» wählen, grüner Pfeil. «Tafel starten (Testdaten)» geht ohne Internet.
+- Von Hand: `python server.py` (mit `--demo` Testdaten, mit `--open` öffnet sich der Browser).
 
 ## Zugformation (optional, gratis)
 
@@ -110,7 +108,7 @@ Abfahrten, Verspätungen, Gleise und Auslastung kommen ohne Anmeldung von transp
 
 1. Auf https://api-manager.opentransportdata.swiss registrieren (gratis).
 2. Unter «APIs» das Abo für «Train Formation Service» lösen und den API-Key (Token) kopieren.
-3. Im Ordner der Tafel (neben `server.py`) eine Datei `formation_key.txt` anlegen und nur den Key hineinkopieren (eine Zeile, ohne Anführungszeichen). Diese Datei ist im `.gitignore` und landet nie auf GitHub. Der Server muss nicht neu gestartet werden.
+3. Auf der Tafel **Einstellungen → Zugdetails** öffnen, den Key einfügen, «Speichern» und «Testen». Der Server legt ihn in `formation_key.txt` neben `server.py` ab. Diese Datei ist im `.gitignore` und landet nie auf GitHub. Du kannst die Datei auch von Hand anlegen (nur der Key, eine Zeile).
 
    Andere Wege, falls dir das lieber ist (der Server nimmt den ersten, den er findet):
    - Umgebungsvariable `FORMATION_API_KEY`
@@ -126,26 +124,30 @@ Ohne Key zeigt die Tafel eine **Beispiel-Reihung** (gelb angeschrieben mit «Bei
 
 Die Wagenreihung erscheint, wenn man eine Abfahrt antippt/anklickt (schliesst nach 15 Sekunden von selbst), und bei «Meine Verbindung» für den ersten Zug: Sektoren, Wagennummern, 1. Klasse (weiss mit gelbem Streifen), 2. Klasse (blau) und Symbole für Velo, Rollstuhl, Kinderwagen, Familie, Business und Restaurant.
 
-## Einstellungen (`config.json`)
+## Einstellungen
 
-- `station`: Bahnhof der Tafel (Standard `Winterthur`)
-- `title`: Überschrift
-- `layout`: `"list"` (eine Liste, Standard), `"columns"` (zwei Spalten, doppelt so viele Abfahrten) oder `"pages"` (eine Liste, blättert alle 10 s auf die nächste Seite). Zum Ausprobieren ohne config: `http://localhost:8080/?layout=columns` bzw. `?layout=pages`
-- `page_seconds`: Sekunden pro Seite bei `"pages"` (Standard 10)
-- `glance_seconds`: wie lange Detail und «Meine Verbindung» stehen bleiben (Standard 15)
-- `stoerung`: eigener Text für das rote Störungsband oben, z.B. `"Störung: Fahrleitungsreparatur zwischen Winterthur und Frauenfeld."` (leer = Band nur bei Zugausfällen)
-- `rows`: Anzahl Zeilen (0 = automatisch passend zum Bildschirm)
-- `cards`: Badges/Karten mit Name und Strecke
-- `bus_station`: Haltestelle für die Bus-Spalte rechts (Standard `"Winterthur, Technikum"`)
-  Beim Bus wird der Ort der Haltestelle weggelassen: aus «Winterthur, Seen» wird «Seen».
-- `formation_order`: Richtung der Wagenreihung. `"a_left"` (Standard) zeigt Sektor A immer links, wie auf den Perron-Tafeln; `"a_right"` umgekehrt; `"api"` zeigt die Wagen in Fahrtrichtung, wie die API sie liefert (dann wechselt die Sektor-Reihenfolge je nach Zug).
-- `bus_panel`: `false` blendet die Bus-Spalte aus (zum Testen: `?bus=0`)
-- `departure_animation`: `"left"` (Standard), `"right"` oder `"off"`. Abgefahrene Züge und Busse fahren zur Seite weg, die übrigen Zeilen rücken nach oben. Zum Testen: `?anim=right`
-- `footer`: `false` blendet die Fusszeile «built by Leo & Claude» aus
+Alles Wichtige stellt man auf der Seite **`/einstellungen`** ein (Zahnrad unten rechts auf der Tafel, erscheint wenn man die Maus bewegt, oder `http://tafel.local:8080/einstellungen` vom Handy). Änderungen gelten sofort, die Tafel muss nicht neu geladen werden. Rechts sieht man eine Live-Vorschau.
+
+| Bereich | Was |
+|---|---|
+| Bahnhof | Station mit Suche, Titel, Verkehrsmittel (Zug, Tram, Bus, Schiff, Seilbahn) |
+| Filter | Fernverkehr / Regio / S-Bahn, «nur Richtung», Ziele ausblenden, nur bestimmte Gleise, Ausfälle ausblenden |
+| Ansicht | Querformat, Hochformat oder **gedreht** (Bildschirm hängt hochkant, Computer gibt quer aus), Textgrösse, Liste / zwei Spalten / Seiten, Abfahrts-Animation, Detail-Dauer, Störungs-Text, Fusszeile, Kartenleser-Hinweis |
+| Bus / Tram | Spalte an/aus, Haltestelle, Verkehrsmittel, nur bestimmte Linien, Breite. Auf der Tafel kann man den Trennbalken zwischen Zug und Bus auch direkt ziehen (Doppelklick = Standard). |
+| Zugdetails | API-Key für die Wagenreihung (mit Test-Knopf), Sektor A links/rechts |
+| Karten | Liste mit Bearbeiten/Löschen, neue Karte mit «Karte lesen», Status des NFC-Lesers |
+| Sichern | Export/Import als Datei, alles zurücksetzen |
+
+Gespeichert wird in `settings.json` neben `server.py` (nicht im Git, bleibt bei `git pull` erhalten).
+
+**Nur in `config.json`** (selten nötig): `port`, `public_url` (Adresse für den Handy-QR-Code, falls die automatische nicht stimmt), `hotspot`, `prefetch_minutes` / `prefetch_hours` (Vorladen der Karten-Verbindungen), `quick_destinations` (Knöpfe im Handy-Formular) und `settings_pin`: Ist hier eine PIN gesetzt, fragt die Einstellungsseite einmal danach. Sinnvoll, wenn die Tafel in einem offenen Netz hängt.
+
+Zum Ausprobieren ohne etwas zu speichern: `?layout=columns`, `?layout=pages`, `?anim=off`, `?bus=0` an die Adresse der Tafel hängen.
 
 ## Bedienung
 
 - **Esc** auf einer Tastatur schliesst «Meine Verbindung» sofort.
+- Unten links steht die **Version** (z.B. `v2.0 · d2210de`). So siehst du, ob die Tafel den neusten Stand von GitHub hat.
 - Handy-Seite direkt: `http://tafel.local:8080/handy`
 
 ## Was angezeigt wird
@@ -154,6 +156,6 @@ Die Wagenreihung erscheint, wenn man eine Abfahrt antippt/anklickt (schliesst na
 - **Bus-Spalte:** Abfahrten ab Winterthur, Technikum mit Linie, Endhaltestelle, Abfahrt und Verspätung (gelb).
 - **Meine Verbindung:** Abfahrt/Ankunft mit Verspätung, Dauer, Umstiege, jeder Teilzug mit allen Halten und Verspätung pro Halt, Auslastung 1./2. Klasse, Zugformation mit Sektoren, und die nächsten 5 Verbindungen.
 
-Gestaltet im Stil der Bahnhofsanzeigen, ohne Logo der SBB. Hinweis zur Karte: Gespeichert wird nur die Kartennummer mit Strecke und Vorname, lokal auf dem Pi.
+Gestaltet im Stil der Bahnhofsanzeigen, ohne Logo der SBB. Hinweis zur Karte: Gespeichert wird nur die Kartennummer mit Strecke und Vorname, lokal auf dem Tafel-Computer.
 
 Daten: transport.opendata.ch und opentransportdata.swiss.

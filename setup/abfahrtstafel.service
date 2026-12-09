@@ -1,6 +1,6 @@
 [Unit]
 Description=Werkstatt-Abfahrtstafel
-After=network-online.target
+After=network-online.target pcscd.service
 Wants=network-online.target
 
 [Service]
