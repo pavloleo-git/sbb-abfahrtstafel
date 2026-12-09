@@ -6,6 +6,8 @@
   "hotspot": { "ssid": "", "password": "" },
   "rows": 0,
   "show_seconds": 120,
+  "prefetch_minutes": 5,
+  "prefetch_hours": [6, 20],
   "ticker": "Werkstatt-Tafel · Campuskarte an den Leser halten für deine Verbindung",
   "formation_api_key": "",
   "bus_station": "Winterthur, Technikum",

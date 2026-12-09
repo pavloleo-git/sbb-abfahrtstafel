@@ -27,8 +27,12 @@ API = "https://transport.opendata.ch/v1/"
 FORMATION_API = "https://api.opentransportdata.swiss/formation/v1/formations_stop_based"
 
 _cache = {}
+_inflight = {}  # URL -> Event: Abruf läuft schon, weitere Anfragen warten darauf statt doppelt zu laden
 _lock = threading.Lock()
+_changed = threading.Condition(_lock)  # weckt die Tafel (Push über /api/events), sobald sich _state ändert
 _state = {"seq": 0, "show": None, "unknown": None, "register": None}
+_seq_time = {}  # seq -> Zeitpunkt des Scans (für die Zeitmessung «Karte bis Anzeige»)
+_board_seen = {"t": 0.0}  # wann zuletzt eine Tafel verbunden war (Vorladen nur, wenn die Tafel läuft)
 _last_scan = {"code": None, "t": 0.0}
 _tokens = {}  # Registrier-Link-Token -> {"code", "prefill", "exp"}
 TOKEN_SECONDS = 600
@@ -40,20 +44,113 @@ def cfg():
         return json.load(f)
 
 
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
 def fetch_json(url, headers=None, ttl=20):
+    return fetch_json_age(url, headers, ttl)[0]
+
+
+def fetch_json_age(url, headers=None, ttl=20, stale=0):
+    """Wie fetch_json, gibt zusätzlich das Alter der Daten in Sekunden zurück (0 = frisch geladen).
+    stale > 0: ältere Daten (bis stale Sekunden) sofort zurückgeben und im Hintergrund neu laden."""
     now = time.time()
     with _lock:
         hit = _cache.get(url)
         if hit and now - hit[0] < ttl:
-            return hit[1]
-        if len(_cache) > 300:
-            _cache.clear()
-    req = urllib.request.Request(url, headers={"User-Agent": "werkstatt-tafel/1.0", "Accept": "application/json", **(headers or {})})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        data = json.load(r)
-    with _lock:
-        _cache[url] = (now, data)
-    return data
+            return hit[1], now - hit[0]
+        if hit and now - hit[0] < stale:
+            if url not in _inflight:
+                threading.Thread(target=_quiet_fetch, args=(url, headers), daemon=True).start()
+            return hit[1], now - hit[0]
+        ev = _inflight.get(url)
+        owner = ev is None
+        if owner:
+            ev = _inflight[url] = threading.Event()
+    if not owner:
+        ev.wait(20)  # derselbe Abruf läuft schon (z.B. vom Vorladen beim Scan): darauf warten
+        with _lock:
+            hit = _cache.get(url)
+        if hit and hit[0] >= now - 1:
+            return hit[1], time.time() - hit[0]
+        return fetch_json_age(url, headers, ttl)
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "werkstatt-tafel/1.0", "Accept": "application/json", **(headers or {})})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = json.load(r)
+        with _lock:
+            if len(_cache) > 300:  # älteste Einträge wegwerfen
+                for k in sorted(_cache, key=lambda k: _cache[k][0])[:100]:
+                    del _cache[k]
+            _cache[url] = (time.time(), data)
+        return data, 0
+    finally:
+        with _lock:
+            _inflight.pop(url, None)
+        ev.set()
+
+
+def _quiet_fetch(url, headers=None):
+    try:
+        fetch_json_age(url, headers, ttl=0)
+    except Exception as e:
+        log("[Vorladen] Fehler:", e)
+
+
+def connections_url(frm, to, via=None, limit=6):
+    """Gleiche URL für Tafel und Vorladen, damit der Cache trifft."""
+    params = [("from", frm), ("to", to), ("limit", limit)]
+    for v in via_list(via or []):
+        params.append(("via[]", v))
+    return API + "connections?" + urllib.parse.urlencode(params)
+
+
+def prefetch_show(show, why):
+    """Verbindungen einer Karte im Hintergrund laden, damit die Tafel sie sofort hat."""
+    if DEMO or not show:
+        return
+    url = connections_url(show["from"], show["to"], show.get("via"))
+
+    def run():
+        t0 = time.perf_counter()
+        try:
+            _, age = fetch_json_age(url, ttl=30)
+            if age == 0:
+                log(f"[{why}] Verbindungen {show['from']} → {show['to']} geladen in {int((time.perf_counter() - t0) * 1000)} ms")
+        except Exception as e:
+            log(f"[{why}] {show['from']} → {show['to']} fehlgeschlagen: {e}")
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def prefetch_loop():
+    """Verbindungen aller registrierten Karten regelmässig vorladen, solange eine Tafel offen ist.
+    Dann zeigt die Tafel beim Scan sofort etwas und lädt nur noch im Hintergrund nach.
+    Sparsam, weil transport.opendata.ch Anfragen pro Tag begrenzt: config prefetch_minutes (0 = aus),
+    prefetch_hours (z.B. [6, 20])."""
+    while True:
+        try:
+            c = cfg()
+            minutes = float(c.get("prefetch_minutes", 5))
+            hours = c.get("prefetch_hours") or [6, 20]
+        except Exception:
+            minutes, hours = 5, [6, 20]
+        if DEMO or minutes <= 0:
+            time.sleep(60)
+            continue
+        cards = all_cards()
+        wait = max(minutes, len(cards) * 1.5) * 60  # viele Karten: seltener, um das Tageslimit zu schonen
+        h = datetime.now().hour
+        if time.time() - _board_seen["t"] < 120 and hours[0] <= h < hours[1]:
+            for show in cards.values():
+                if show.get("from") and show.get("to"):
+                    try:
+                        fetch_json_age(connections_url(show["from"], show["to"], show.get("via")), ttl=wait - 30)
+                    except Exception as e:
+                        log("[Vorladen] Fehler:", e)
+                    time.sleep(1)
+        time.sleep(wait if time.time() - _board_seen["t"] < 120 else 30)
 
 
 # ---------------------------------------------------------------- Formation
@@ -311,6 +408,7 @@ def start_register(code, prefill):
         _state["seq"] += 1
         _state["register"] = {"code": code, "prefill": prefill, "url": base_url() + "/neu/" + token,
                               "seconds": TOKEN_SECONDS}
+        _changed.notify_all()
 
 
 def set_show(show):
@@ -320,6 +418,10 @@ def set_show(show):
         _state["register"] = None
         if show:
             _state["unknown"] = None
+        _seq_time[_state["seq"]] = time.time()
+        for k in [k for k in _seq_time if k < _state["seq"] - 20]:
+            del _seq_time[k]
+        _changed.notify_all()
 
 
 # ---------------------------------------------------------------- Demo-Daten
@@ -543,10 +645,14 @@ class Handler(BaseHTTPRequestHandler):
                 limit = max(1, min(int(q.get("limit", 6)), 10))
                 if DEMO:
                     return self.send_json(demo_connections(frm, to, limit))
-                params = [("from", frm), ("to", to), ("limit", limit)]
-                for v in via_list(urllib.parse.parse_qs(u.query).get("via", [])):
-                    params.append(("via[]", v))
-                return self.send_json(fetch_json(API + "connections?" + urllib.parse.urlencode(params), ttl=30))
+                url = connections_url(frm, to, urllib.parse.parse_qs(u.query).get("via", []), limit)
+                t0 = time.perf_counter()
+                # fast=1 (erste Anzeige nach dem Scan): vorgeladene Daten bis 15 min alt sofort nehmen
+                data, age = fetch_json_age(url, ttl=30, stale=900 if q.get("fast") else 0)
+                if q.get("fast"):
+                    log(f"[Tafel] Verbindungen {frm} → {to}: " + (f"aus Vorladen ({int(age)} s alt)" if age else
+                        f"live geladen in {int((time.perf_counter() - t0) * 1000)} ms"))
+                return self.send_json(dict(data, _age=int(age)))
             if p == "/api/locations":
                 if DEMO:
                     names = sorted({l[2] for l in DEMO_LINES} | {"Winterthur", "Zürich HB", "Bern"})
@@ -559,15 +665,48 @@ class Handler(BaseHTTPRequestHandler):
                                                 q.get("operator", ""), q.get("category", ""), q.get("uic", ""),
                                                 q.get("raw") == "1"))
             if p == "/api/state":
+                _board_seen["t"] = time.time()
                 with _lock:
                     return self.send_json(dict(_state))
+            if p == "/api/events":
+                return self.events()
             self.send_error(404)
         except Exception as e:
             self.send_json({"error": str(e)}, 502)
 
+    def events(self):
+        """Server-Sent Events: die Tafel bekommt Scans sofort, statt alle 1.5 s nachzufragen."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        last = None
+        try:
+            while True:
+                _board_seen["t"] = time.time()
+                with _changed:
+                    if last == _state["seq"]:
+                        _changed.wait(15)
+                    st = dict(_state)
+                if st["seq"] != last:
+                    last = st["seq"]
+                    self.wfile.write(("data: " + json.dumps(st, ensure_ascii=False) + "\n\n").encode("utf-8"))
+                else:
+                    self.wfile.write(b": ping\n\n")  # hält die Verbindung offen
+                self.wfile.flush()
+        except (OSError, ValueError):
+            pass  # Tafel neu geladen / geschlossen
+        self.close_connection = True
+
     def do_POST(self):
         p = urllib.parse.urlparse(self.path).path
         body = self.read_body()
+        if p == "/api/timing":
+            with _lock:
+                t = _seq_time.get(body.get("seq"))
+            if t:
+                log(f"[Tafel] «Meine Verbindung» {body.get('what', 'angezeigt')} {(time.time() - t) * 1000:.0f} ms nach dem Scan")
+            return self.send_json({"ok": True})
         if p == "/api/show":
             if not body.get("from") or not body.get("to"):
                 return self.send_json({"error": "from/to fehlt"}, 400)
@@ -581,6 +720,9 @@ class Handler(BaseHTTPRequestHandler):
             again = _last_scan["code"] == norm_code(code) and now - _last_scan["t"] < 12
             _last_scan.update(code=norm_code(code), t=now)
             show = resolve_scan(code)
+            log(f"[Scan] Karte …{norm_code(code)[-4:]}: " + (f"{show.get('name') or ''} {show['from']} → {show['to']}" if show else "unbekannt"))
+            if show and not again:
+                prefetch_show(show, "Scan")
             if show and again and norm_code(code) in all_cards():
                 # gleiche Karte nochmals innert 12 s: Strecke ändern
                 start_register(norm_code(code), show)
@@ -594,6 +736,7 @@ class Handler(BaseHTTPRequestHandler):
                 with _lock:
                     _state["seq"] += 1
                     _state["unknown"] = code
+                    _changed.notify_all()
             return self.send_json({"ok": False, "unknown": code})
         if p == "/api/register":
             with _lock:
@@ -617,9 +760,33 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
 
+class DualStackServer(ThreadingHTTPServer):
+    """Hört auf IPv4 UND IPv6. Sonst dauert unter Windows jede Anfrage an «localhost» ~2 s,
+    weil Windows zuerst ::1 (IPv6) probiert und erst nach Fehlversuchen auf 127.0.0.1 wechselt."""
+    address_family = socket.AF_INET6
+    daemon_threads = True
+
+    def server_bind(self):
+        try:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        except (AttributeError, OSError):
+            pass
+        super().server_bind()
+
+
+def make_server(port):
+    if socket.has_ipv6:
+        try:
+            return DualStackServer(("::", port), Handler)
+        except OSError:
+            pass
+    return ThreadingHTTPServer(("0.0.0.0", port), Handler)
+
+
 def main():
     port = int(cfg().get("port", 8080))
-    srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    srv = make_server(port)
+    threading.Thread(target=prefetch_loop, daemon=True).start()
     print(f"Abfahrtstafel läuft auf http://localhost:{port}/  (Handy: /handy){'  [DEMO]' if DEMO else ''}")
     key, src = formation_key_source()
     if key:

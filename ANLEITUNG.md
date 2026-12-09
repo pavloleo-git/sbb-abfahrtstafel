@@ -48,7 +48,12 @@ Das Handy muss den Pi im Netzwerk erreichen. Zwei Möglichkeiten:
 
 **Welcher Leser?**
 - **ACR122U** (ca. 40 CHF): zuverlässig, liest DESFire sicher. `setup/install.sh` erkennt ihn und richtet das Leseprogramm `setup/nfc_reader.py` als Dienst ein.
+  - **Unter Windows:** `pip install pyscard`, dann in einem zweiten Terminal neben `python server.py` das Programm `python setup\nfc_reader.py` starten. Es meldet pro Karte, wie lange das Lesen dauerte (`[Leser … ms, an Tafel … ms]`).
 - **Günstiger Leser mit «Keyboard-Emulation», 13.56 MHz** (ca. 15–25 CHF): tippt die Nummer wie eine Tastatur, braucht kein Zusatzprogramm. Darauf achten, dass er «ISO 14443A / MIFARE DESFire» lesen kann. Manche billigen Modelle lesen nur MIFARE Classic.
+
+**Wie schnell?** Die Karte sollte in unter einer Sekunde auf der Tafel erscheinen. Der Server schreibt mit, wo die Zeit hingeht: `[Scan] Karte …`, `[Tafel] Verbindungen …: aus Vorladen` oder `live geladen in … ms`, und `«Meine Verbindung» angezeigt … ms nach dem Scan`. Damit es schnell geht:
+- Die Tafel bekommt einen Scan sofort per Push (kein Nachfragen alle 1.5 s mehr).
+- Der Server lädt die Verbindungen aller registrierten Karten im Voraus, solange die Tafel offen ist (alle `prefetch_minutes` Minuten, nur zwischen `prefetch_hours`, Standard 5 Minuten und 6–20 Uhr; `0` schaltet es aus). Beim Scan zeigt die Tafel diese Daten sofort und holt im Hintergrund die neusten nach. transport.opendata.ch begrenzt die Anzahl Abfragen pro Tag, darum nicht zu klein einstellen.
 
 ### Alternative: QR-Ausweis auf dem Handy
 

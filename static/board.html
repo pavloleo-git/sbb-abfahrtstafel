@@ -883,14 +883,20 @@ function renderLater(list) {
       <span>${occ(lvl)}</span></li>`;
   }).join("") || `<li class="err">Keine weiteren Verbindungen</li>`;
 }
-async function loadMine() {
+async function loadMine(first) {
   if (!mineShow) return;
   const s = mineShow;
   try {
     const q = new URLSearchParams({ from: s.from, to: s.to, limit: 6 });
     (Array.isArray(s.via) ? s.via : (s.via ? String(s.via).split("|") : [])).forEach(v => v && q.append("via", v));
+    // erste Anzeige: vorgeladene Daten sofort zeigen, frische Daten gleich danach nachladen
+    if (first === true) q.set("fast", "1");
     const data = await getJSON("/api/connections?" + q);
     if (mineShow !== s) return;
+    if (first === true) {
+      fetch("/api/timing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seq: lastSeq, what: data._age ? "angezeigt (vorgeladen)" : "angezeigt" }) }).catch(() => { });
+      if (data._age > 30) setTimeout(() => { if (mineShow === s) loadMine(); }, 100);
+    }
     const now = Date.now() / 1000;
     const list = (data.connections || []).filter(c => c.from.departureTimestamp + (c.from.delay || 0) * 60 > now - 30);
     if (!list.length) { $("#mNext").innerHTML = `<h3>Nächste Verbindung</h3><div class="err">Keine Verbindung gefunden für ${esc(s.from)} → ${esc(s.to)}</div>`; renderLater([]); return; }
@@ -911,7 +917,7 @@ function openMine(show) {
   $("#mLater").innerHTML = "";
   document.documentElement.style.setProperty("--top-h", $("#top").offsetHeight + "px");
   $("#mine").classList.add("on");
-  loadMine();
+  loadMine(true);
   clearInterval(mineTimer);
   mineTimer = setInterval(loadMine, 30000);
 }
@@ -926,18 +932,29 @@ function toast(t, ms = 6000) {
 }
 
 /* ---------------- Status vom Server (Handy / Scan) ---------------- */
+function handleState(st) {
+  if (lastSeq === null) { lastSeq = st.seq; return; }
+  if (st.seq !== lastSeq) {
+    lastSeq = st.seq;
+    if (st.register) openReg(st.register);
+    else if (st.show) { closeReg(); openMine(st.show); }
+    else if (st.unknown) toast(`Unbekannter Code: ${st.unknown}`, 8000);
+    else { closeReg(); closeMine(); }
+  }
+}
+// Push: der Server meldet einen Scan sofort (Server-Sent Events). Fällt die Verbindung aus,
+// fragt die Tafel wie früher regelmässig nach, bis der Push wieder steht.
+let pushOk = false;
+function startPush() {
+  if (!window.EventSource) return;
+  const es = new EventSource("/api/events");
+  es.onopen = () => { pushOk = true; };
+  es.onmessage = e => { pushOk = true; try { handleState(JSON.parse(e.data)); } catch (x) { } };
+  es.onerror = () => { pushOk = false; };   // EventSource verbindet selbst neu
+}
 async function pollState() {
-  try {
-    const st = await getJSON("/api/state");
-    if (lastSeq === null) { lastSeq = st.seq; return; }
-    if (st.seq !== lastSeq) {
-      lastSeq = st.seq;
-      if (st.register) openReg(st.register);
-      else if (st.show) { closeReg(); openMine(st.show); }
-      else if (st.unknown) toast(`Unbekannter Code: ${st.unknown}`, 8000);
-      else { closeReg(); closeMine(); }
-    }
-  } catch (e) { }
+  if (pushOk) return;
+  try { handleState(await getJSON("/api/state")); } catch (e) { }
 }
 
 /* ---------------- Neue Karte registrieren (per Handy) ---------------- */
@@ -1013,7 +1030,7 @@ document.addEventListener("keydown", e => {
   setInterval(renderBoard, 5000);
   loadBus(); setInterval(loadBus, 30000);
   setInterval(renderBus, 5000);
-  pollState(); setInterval(pollState, 1500);
+  pollState(); startPush(); setInterval(pollState, 1500);
   window.addEventListener("resize", () => { renderBoard({ instant: true }); renderBus({ instant: true }); });
 })();
 </script>
