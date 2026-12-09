@@ -12,27 +12,30 @@ Die ausführliche Anleitung (Hardware, NFC-Leser, Hotspot, Einstellungen) steht 
 
 | Datei / Ordner | Inhalt |
 |---|---|
-| `server.py` | Der Server (nur Python, keine Zusatzpakete nötig) |
-| `config.json` | Einstellungen: Bahnhof, Port, Hotspot, API-Key für Zugformation |
-| `static/` | Die Webseiten: Tafel (`board.html`), Handy-Seiten |
-| `setup/` | Skripte für den Raspberry Pi (Autostart, Kiosk, NFC-Leser, Hotspot) |
+| `start.bat` | Windows: Doppelklick startet alles |
+| `server.py` | Der Server (nur Python), liest auch den NFC-Kartenleser |
+| `nfc_reader.py` | Kartenleser ACR122U (PC/SC), wird vom Server benutzt |
+| `config.json` | Grundeinstellungen (Port, Hotspot, PIN). Der Rest geht über die Seite `/einstellungen` |
+| `static/` | Die Webseiten: Tafel (`board.html`), Einstellungen, Handy-Formular |
+| `setup/` | Skripte für den Raspberry Pi (Autostart, Kiosk, Hotspot) |
 | `docs/` | Screenshots |
 
 ## Lokal starten (Laptop / PC mit VS Code)
 
 Voraussetzung: [Python 3](https://www.python.org/downloads/) und [Git](https://git-scm.com/downloads).
 
+**Am einfachsten:** im Ordner `start.bat` doppelklicken. Die Tafel startet samt Kartenleser und öffnet sich im Browser. Beenden: Fenster schliessen.
+
+**In VS Code:** *Datei → Ordner öffnen* → `sbb-abfahrtstafel`. Dann links «Ausführen und Debuggen» (▶), oben «Tafel starten» wählen und auf den grünen Pfeil klicken. «Tafel starten (Testdaten)» läuft ohne Internet.
+
+Von Hand im Terminal:
+
 ```bash
-git clone https://github.com/pavloleo-git/sbb-abfahrtstafel.git
-cd sbb-abfahrtstafel
-python3 server.py --demo      # mit Testdaten, ohne Internet
-python3 server.py             # mit echten SBB-Daten
+python server.py --demo      # mit Testdaten, ohne Internet
+python server.py             # mit echten SBB-Daten
 ```
 
-Dann im Browser öffnen: <http://localhost:8080> (Tafel) und <http://localhost:8080/handy> (Handy-Seite).
-Unter Windows heisst der Befehl oft `python` statt `python3`. Beenden mit `Ctrl+C`.
-
-In VS Code: *Datei → Ordner öffnen* und den Ordner `sbb-abfahrtstafel` wählen. Unten links bzw. im Tab «Quellcodeverwaltung» siehst du deine Änderungen.
+Tafel: <http://127.0.0.1:8080>, Einstellungen: <http://127.0.0.1:8080/einstellungen>. Beenden mit `Ctrl+C`.
 
 ## Auf dem Raspberry Pi
 
@@ -53,7 +56,7 @@ git pull
 sudo systemctl restart abfahrtstafel
 ```
 
-Wichtig: Die Karten, die an der Tafel registriert werden, landen in `cards.json`. Diese Datei ist absichtlich **nicht** im Repo (persönliche Daten) und bleibt bei `git pull` erhalten.
+Wichtig: Die Karten landen in `cards.json`, die Einstellungen in `settings.json`, der API-Key in `formation_key.txt`. Diese Dateien sind absichtlich **nicht** im Repo und bleiben bei `git pull` erhalten.
 
 ## Mit mehreren Geräten arbeiten
 
@@ -71,4 +74,4 @@ Immer der gleiche Ablauf:
 
 ## Geheimnisse
 
-Schreib keine echten Passwörter oder API-Keys in `config.json`, wenn du sie committest. Der Formation-API-Key gehört in `formation_key.txt` oder `.env` (beide im `.gitignore`, siehe ANLEITUNG). Diese Dateien kommen beim Klonen auf ein neues Gerät nicht mit, dort also einmal neu anlegen. Den Key und das Hotspot-Passwort trägst du am besten nur direkt auf dem Pi ein. Falls Git dann beim `git pull` meckert, weil `config.json` lokal geändert ist: `git stash`, `git pull`, `git stash pop`.
+Schreib keine echten Passwörter oder API-Keys in `config.json`, wenn du sie committest. Den Formation-API-Key trägst du auf der Einstellungsseite ein, er landet in `formation_key.txt` (im `.gitignore`, siehe ANLEITUNG). Diese Dateien kommen beim Klonen auf ein neues Gerät nicht mit, dort also einmal neu anlegen. Den Key und das Hotspot-Passwort trägst du am besten nur direkt auf dem Pi ein. Falls Git dann beim `git pull` meckert, weil `config.json` lokal geändert ist: `git stash`, `git pull`, `git stash pop`.

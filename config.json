@@ -1,21 +1,10 @@
 {
   "station": "Winterthur",
-  "title": "Winterthur",
   "port": 8080,
   "public_url": "",
   "hotspot": { "ssid": "", "password": "" },
-  "rows": 0,
-  "show_seconds": 120,
+  "settings_pin": "",
   "prefetch_minutes": 5,
   "prefetch_hours": [6, 20],
-  "ticker": "Werkstatt-Tafel · Campuskarte an den Leser halten für deine Verbindung",
-  "formation_api_key": "",
-  "bus_station": "Winterthur, Technikum",
-  "bus_panel": true,
-  "departure_animation": "left",
-  "quick_destinations": ["Zürich HB", "Zürich Flughafen", "St. Gallen", "Schaffhausen", "Frauenfeld", "Bern", "Wil SG", "Effretikon"],
-  "cards": {
-    "04A1B2C3D4": { "name": "Leo", "from": "Winterthur", "to": "Zürich HB" },
-    "0012345678": { "name": "Beispiel", "from": "Winterthur", "to": "Bern" }
-  }
+  "quick_destinations": ["Zürich HB", "Zürich Flughafen", "St. Gallen", "Schaffhausen", "Frauenfeld", "Bern", "Wil SG", "Effretikon"]
 }

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Werkstatt-Abfahrtstafel: kleiner Server ohne Zusatzpakete (nur Python 3).
 
-Start:   python3 server.py            (echte Daten)
-         python3 server.py --demo     (Testdaten, ohne Internet)
-Tafel:   http://<rechner>:8080/
-Handy:   http://<rechner>:8080/handy
+Start:          Windows: Doppelklick auf start.bat     Pi: läuft als Dienst (setup/install.sh)
+                von Hand: python server.py   (--demo = Testdaten ohne Internet, --open = Browser öffnen)
+Tafel:          http://<rechner>:8080/
+Einstellungen:  http://<rechner>:8080/einstellungen   (auch vom Handy)
+Kartenleser:    ein USB-NFC-Leser (ACR122U) wird automatisch erkannt, wenn pyscard installiert ist.
 """
+import gzip
 import json
 import os
 import random
@@ -22,7 +24,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 BASE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(BASE, "config.json")
 CARDS_PATH = os.path.join(BASE, "cards.json")  # an der Tafel registrierte Karten
+SETTINGS_PATH = os.path.join(BASE, "settings.json")  # was auf /einstellungen geändert wurde (nicht im Git)
 DEMO = "--demo" in sys.argv
+VERSION = "2.0"
 API = "https://transport.opendata.ch/v1/"
 FORMATION_API = "https://api.opentransportdata.swiss/formation/v1/formations_stop_based"
 
@@ -30,7 +34,10 @@ _cache = {}
 _inflight = {}  # URL -> Event: Abruf läuft schon, weitere Anfragen warten darauf statt doppelt zu laden
 _lock = threading.Lock()
 _changed = threading.Condition(_lock)  # weckt die Tafel (Push über /api/events), sobald sich _state ändert
-_state = {"seq": 0, "show": None, "unknown": None, "register": None}
+_state = {"seq": 0, "cfg": 0, "show": None, "unknown": None, "register": None, "learned": None}
+_learn = {"until": 0.0}  # Einstellungsseite wartet auf eine Karte («Karte jetzt hinhalten»)
+_reader = {}  # Status des NFC-Lesers (für die Einstellungsseite)
+_wake_live = threading.Event()
 _seq_time = {}  # seq -> Zeitpunkt des Scans (für die Zeitmessung «Karte bis Anzeige»)
 _board_seen = {"t": 0.0}  # wann zuletzt eine Tafel verbunden war (Vorladen nur, wenn die Tafel läuft)
 _last_scan = {"code": None, "t": 0.0}
@@ -38,14 +45,121 @@ _tokens = {}  # Registrier-Link-Token -> {"code", "prefill", "exp"}
 TOKEN_SECONDS = 600
 
 
+# Alle Einstellungen mit Standardwerten. Reihenfolge beim Lesen:
+#   DEFAULTS  <  config.json (im Git, Grundeinstellungen)  <  settings.json (Seite /einstellungen)
+DEFAULTS = {
+    "station": "Winterthur", "stationId": "8506000", "title": "",
+    "transport": ["train"],  # Verkehrsmittel der grossen Tafel: train, tram, bus, ship, cableway
+    "filter": {"fern": True, "regio": True, "sbahn": True, "include": "", "exclude": "", "platforms": "",
+               "hideCancelled": False},
+    "layout": "list", "page_seconds": 10, "rows": 0, "textScale": 100, "orientation": "auto",
+    "bus_panel": True, "bus_station": "Winterthur, Technikum", "bus_stationId": "8580430", "bus_title": "",
+    "bus_types": ["bus"], "bus_lines": "", "bus_size": 0,
+    "departure_animation": "left", "footer": True, "stoerung": "", "glance_seconds": 15,
+    "card_hint": "Karte an den Leser halten → deine Verbindung",
+    "formation_order": "a_left",
+    "card_reader": True,  # Leser, der wie eine Tastatur tippt (Browser)
+    "nfc_reader": True,  # PC/SC-Leser (ACR122U) direkt im Server lesen
+    "quick_destinations": ["Zürich HB", "Zürich Flughafen", "St. Gallen", "Schaffhausen", "Frauenfeld", "Bern",
+                           "Wil SG", "Effretikon"],
+    "prefetch_minutes": 5, "prefetch_hours": [6, 20],
+    "port": 8080, "public_url": "", "hotspot": {"ssid": "", "password": ""},
+    "settings_pin": "",  # optional: PIN für die Einstellungsseite
+    "cards": {},
+}
+# Diese Werte darf die Einstellungsseite ändern (Rest nur in config.json)
+EDITABLE = set(DEFAULTS) - {"port", "public_url", "hotspot", "settings_pin", "cards", "prefetch_hours"}
+_cfg_cache = {"key": None, "data": None}
+
+
+def _read_json(path):
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+    except ValueError as e:
+        log(f"Achtung: {os.path.basename(path)} ist kein gültiges JSON ({e}), wird ignoriert")
+        return {}
+
+
+def _merge(base, layer):
+    out = dict(base)
+    for k, v in (layer or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and k != "cards":
+            out[k] = {**out[k], **v}
+        else:
+            out[k] = v
+    # Station von Hand umbenannt, aber ohne neue Nummer: alte Nummer nicht mehr benutzen
+    for name, sid in (("station", "stationId"), ("bus_station", "bus_stationId")):
+        if name in (layer or {}) and sid not in layer and layer[name] != base.get(name):
+            out[sid] = ""
+    return out
+
+
 def cfg():
-    """Config bei jedem Zugriff neu lesen, damit Änderungen (z.B. neue Karten) sofort gelten."""
-    with open(CONFIG_PATH, encoding="utf-8") as f:
-        return json.load(f)
+    """Einstellungen lesen. Neu eingelesen wird nur, wenn sich eine Datei geändert hat."""
+    key = []
+    for p in (CONFIG_PATH, SETTINGS_PATH):
+        try:
+            key.append(os.stat(p).st_mtime_ns)
+        except OSError:
+            key.append(None)
+    if _cfg_cache["key"] != key:
+        _cfg_cache["data"] = _merge(_merge(DEFAULTS, _read_json(CONFIG_PATH)), _read_json(SETTINGS_PATH))
+        _cfg_cache["key"] = key
+    return _cfg_cache["data"]
+
+
+def save_settings(values):
+    """Geänderte Werte in settings.json schreiben und die Tafel per Push informieren."""
+    with _lock:
+        cur = _read_json(SETTINGS_PATH)
+        for k, v in values.items():
+            if k in EDITABLE:
+                cur[k] = v
+        tmp = SETTINGS_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cur, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, SETTINGS_PATH)
+        _state["cfg"] += 1
+        _changed.notify_all()
+    _wake_live.set()  # Bahnhof geändert? Gleich neu laden
+
+
+def git_version():
+    """Kurze Commit-Nummer aus .git lesen (ohne git-Programm), damit man sieht, welcher Stand läuft."""
+    try:
+        gd = os.path.join(BASE, ".git")
+        with open(os.path.join(gd, "HEAD"), encoding="utf-8") as f:
+            head = f.read().strip()
+        if head.startswith("ref:"):
+            ref = head[4:].strip()
+            p = os.path.join(gd, *ref.split("/"))
+            if os.path.isfile(p):
+                with open(p, encoding="utf-8") as f:
+                    return f.read().strip()[:7]
+            with open(os.path.join(gd, "packed-refs"), encoding="utf-8") as f:
+                for line in f:
+                    if line.strip().endswith(" " + ref):
+                        return line[:7]
+            return ""
+        return head[:7]
+    except OSError:
+        return ""
+
+
+def version_text():
+    g = git_version()
+    return VERSION + (f" · {g}" if g else "")
 
 
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def ms_since(t0):
+    return int((time.perf_counter() - t0) * 1000)
 
 
 def fetch_json(url, headers=None, ttl=20):
@@ -153,6 +267,78 @@ def prefetch_loop():
         time.sleep(wait if time.time() - _board_seen["t"] < 120 else 30)
 
 
+# ---------------------------------------------------------------- Abfahrten (im Hintergrund aktuell halten)
+
+LIVE_SECONDS = 30  # so oft lädt der Server die Abfahrten neu (gleich oft wie früher die Tafel)
+
+
+def board_url(which="board"):
+    c = cfg()
+    bus = which == "bus"
+    name = c.get("bus_station" if bus else "station") or ""
+    sid = str(c.get("bus_stationId" if bus else "stationId") or "")
+    types = c.get("bus_types" if bus else "transport") or []
+    params = [("id", sid) if sid else ("station", name), ("limit", 30 if bus else 60)]
+    params += [("transportations[]", t) for t in types]
+    return API + "stationboard?" + urllib.parse.urlencode(params)
+
+
+_SLIM = {}  # URL -> (Zeitstempel der Rohdaten, gekürzte Daten)
+
+
+def _slim_stop(s):
+    s = s or {}
+    p = s.get("prognosis") or {}
+    return {k: v for k, v in {
+        "departureTimestamp": s.get("departureTimestamp"), "arrivalTimestamp": s.get("arrivalTimestamp"),
+        "delay": s.get("delay"), "platform": s.get("platform"), "cancelled": s.get("cancelled"),
+        "prognosis": {k: p.get(k) for k in ("platform", "departure", "status", "cancelled") if p.get(k) is not None},
+    }.items() if v is not None}
+
+
+def slim_board(data):
+    """Nur das behalten, was die Tafel braucht (Koordinaten usw. weg): ca. 5× kleiner, schneller auf dem Pi."""
+    out = []
+    for d in data.get("stationboard") or []:
+        e = {k: d.get(k) for k in ("name", "category", "number", "operator", "to", "cancelled", "info") if d.get(k) is not None}
+        e["stop"] = _slim_stop(d.get("stop"))
+        e["passList"] = [{"station": {"name": ((x.get("station") or {}).get("name"))},
+                          "arrivalTimestamp": x.get("arrivalTimestamp"), "departureTimestamp": x.get("departureTimestamp")}
+                         for x in (d.get("passList") or [])]
+        out.append(e)
+    st = data.get("station") or {}
+    return {"station": {"name": st.get("name"), "id": st.get("id")}, "stationboard": out}
+
+
+def live_board(which="board"):
+    """Abfahrten für die Tafel: aus dem Speicher (sofort), wenn nötig einmal live laden."""
+    if DEMO:
+        return demo_bus() if which == "bus" else demo_board()
+    url = board_url(which)
+    data, age = fetch_json_age(url, ttl=LIVE_SECONDS + 15, stale=300)
+    with _lock:
+        hit = _SLIM.get(url)
+        if not hit or hit[0] is not data:
+            hit = _SLIM[url] = (data, slim_board(data))
+    return dict(hit[1], _age=int(age))
+
+
+def live_loop():
+    """Hält Zug- und Busabfahrten aktuell, solange eine Tafel offen ist. Die Tafel muss so nie warten."""
+    while True:
+        _wake_live.wait(LIVE_SECONDS)
+        _wake_live.clear()
+        if DEMO or time.time() - _board_seen["t"] > 120:
+            continue
+        for which in ("board", "bus"):
+            if which == "bus" and not cfg().get("bus_panel", True):
+                continue
+            try:
+                fetch_json_age(board_url(which), ttl=LIVE_SECONDS - 5)
+            except Exception as e:
+                log(f"[Fahrplan] {which} nicht erreichbar: {e}")
+
+
 # ---------------------------------------------------------------- Formation
 
 EVU_BY_OPERATOR = {"SBB": "SBBP", "THURBO": "THURBO", "SOB": "SOB", "BLS": "BLSP", "TPF": "TPF", "ZB": "ZB", "RHB": "RhB"}
@@ -198,6 +384,32 @@ def formation_key_source():
     if k:
         return k, "config.json"
     return "", ""
+
+
+def save_formation_key(key):
+    """Key von der Einstellungsseite in formation_key.txt speichern (ist im .gitignore)."""
+    path = os.path.join(BASE, "formation_key.txt")
+    key = (key or "").strip()
+    if key:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(key + "\n")
+    elif os.path.exists(path):
+        os.remove(path)
+
+
+def test_formation_key(key):
+    q = urllib.parse.urlencode({"evu": "SBBP", "operationDate": datetime.now().strftime("%Y-%m-%d"), "trainNumber": "1"})
+    req = urllib.request.Request(FORMATION_API + "?" + q, headers={"Authorization": "Bearer " + key, "Accept": "application/json",
+                                                                 "User-Agent": "werkstatt-tafel/" + VERSION})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return {"ok": True, "msg": f"Key funktioniert (HTTP {r.status})"}
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return {"ok": False, "msg": f"Key wird abgelehnt (HTTP {e.code})"}
+        return {"ok": True, "msg": f"Key funktioniert (HTTP {e.code}, Testzug nicht gefunden ist normal)"}
+    except Exception as e:
+        return {"ok": False, "msg": f"API nicht erreichbar: {e}"}
 
 
 def formation_key():
@@ -324,14 +536,28 @@ def load_cards():
         return {}
 
 
-def save_card(code, entry):
+def _write_cards(cards):
+    tmp = CARDS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cards, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, CARDS_PATH)
+
+
+def save_card(code, entry, old_code=None):
     with _lock:
-        cards = load_cards()
+        cards = {norm_code(k): v for k, v in load_cards().items()}
+        if old_code and norm_code(old_code) != norm_code(code):
+            cards.pop(norm_code(old_code), None)
         cards[norm_code(code)] = entry
-        tmp = CARDS_PATH + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(cards, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, CARDS_PATH)
+        _write_cards(cards)
+
+
+def delete_card(code):
+    with _lock:
+        cards = {norm_code(k): v for k, v in load_cards().items()}
+        found = cards.pop(norm_code(code), None) is not None
+        _write_cards(cards)
+    return found
 
 
 def all_cards():
@@ -343,7 +569,7 @@ def all_cards():
 def resolve_scan(code):
     code = (code or "").strip()
     cards = all_cards()
-    norm = code.upper().replace(":", "").replace(" ", "")
+    norm = norm_code(code)
     if norm in cards:
         return cards[norm]
     # Handy-Ausweis (karte.html): "TAFEL" + Hex von "Von>Nach|Name|Via".
@@ -422,6 +648,98 @@ def set_show(show):
         for k in [k for k in _seq_time if k < _state["seq"] - 20]:
             del _seq_time[k]
         _changed.notify_all()
+
+
+def handle_scan(code, source="Leser"):
+    """Eine Karte wurde gelesen (NFC-Leser im Server, Tastatur-Leser im Browser oder QR)."""
+    code = str(code or "").strip()[:300]
+    n = norm_code(code)
+    now = time.time()
+    if _last_scan["code"] == n and now - _last_scan["t"] < 1.5:
+        return {"ok": True, "duplicate": True}  # z.B. zwei Leseprogramme gleichzeitig: nur einmal zählen
+    again = _last_scan["code"] == n and now - _last_scan["t"] < 12
+    _last_scan.update(code=n, t=now)
+    if _learn["until"] > now and len(n) >= 4:
+        # Einstellungsseite wartet auf eine Karte: nur die Nummer melden, Tafel bleibt ruhig
+        with _lock:
+            _learn["until"] = 0
+            _state["learned"] = {"code": n, "t": now, "known": n in all_cards()}
+            _changed.notify_all()
+        log(f"[Scan] Karte …{n[-4:]} für die Einstellungen übernommen")
+        return {"ok": True, "learned": n}
+    show = resolve_scan(code)
+    log(f"[Scan/{source}] Karte …{n[-4:]}: " + (f"{show.get('name') or ''} {show['from']} → {show['to']}" if show else "unbekannt"))
+    if show and not again:
+        prefetch_show(show, "Scan")
+    if show and again and n in all_cards():
+        start_register(n, show)  # gleiche Karte nochmals innert 12 s: Strecke ändern
+        return {"ok": True, "register": True}
+    if show:
+        set_show(show)
+        return {"ok": True, "show": show}
+    if len(n) >= 4:
+        start_register(n, None)
+    else:
+        with _lock:
+            _state["seq"] += 1
+            _state["unknown"] = code
+            _changed.notify_all()
+    return {"ok": False, "unknown": code}
+
+
+def start_nfc():
+    """NFC-Leser (PC/SC) im Hintergrund starten, falls pyscard installiert ist."""
+    if not cfg().get("nfc_reader", True):
+        _reader.update(state="aus (config nfc_reader)")
+        return
+    try:
+        import nfc_reader
+    except ImportError as e:
+        _reader.update(state=f"nfc_reader.py fehlt ({e})")
+        return
+    ok, why = nfc_reader.available()
+    if not ok and os.name == "nt":
+        # Windows: pyscard einmalig selbst installieren, damit «Start» genügt (im Hintergrund, Tafel läuft schon)
+        threading.Thread(target=_install_pyscard, args=(nfc_reader,), daemon=True).start()
+        return
+    if not ok:
+        _reader.update(state="pyscard nicht installiert")
+        print("Kein PC/SC-Kartenleser aktiv (pyscard fehlt). Auf dem Pi: bash setup/install.sh, sonst "
+              "«python3 -m pip install pyscard». Leser, die wie eine Tastatur tippen, gehen auch so.")
+        return
+    _run_nfc(nfc_reader)
+
+
+def _run_nfc(nfc_reader):
+    _reader.update(state="aktiv")
+    threading.Thread(target=nfc_reader.run_forever, args=(lambda uid: handle_scan(uid, "NFC"), log, _reader),
+                     daemon=True, name="nfc").start()
+
+
+def _install_pyscard(nfc_reader):
+    import importlib
+    import site
+    import subprocess
+    _reader.update(state="installiere pyscard …")
+    log("[Leser] pyscard fehlt, wird einmalig installiert (pip install pyscard) …")
+    in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
+    cmd = [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", "pyscard"] + ([] if in_venv else ["--user"])
+    try:
+        subprocess.run(cmd, check=True, timeout=300)
+    except Exception as e:
+        _reader.update(state="pyscard konnte nicht installiert werden")
+        log(f"[Leser] Installation fehlgeschlagen ({e}). Von Hand: py -m pip install pyscard")
+        return
+    if not in_venv:
+        site.addsitedir(site.getusersitepackages())
+    importlib.invalidate_caches()
+    ok, why = nfc_reader.available()
+    if ok:
+        log("[Leser] pyscard installiert.")
+        _run_nfc(nfc_reader)
+    else:
+        _reader.update(state="pyscard installiert, Neustart nötig")
+        log(f"[Leser] pyscard installiert, bitte Tafel neu starten ({why})")
 
 
 # ---------------------------------------------------------------- Demo-Daten
@@ -555,10 +873,15 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def send_json(self, data, status=200):
-        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        gz = len(body) > 4000 and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        if gz:
+            body = gzip.compress(body, 5)
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -577,9 +900,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def pin_ok(self):
+        pin = str(cfg().get("settings_pin") or "")
+        return not pin or self.headers.get("X-Pin", "") == pin
+
     def read_body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if n <= 0 or n > 10000:
+        if n <= 0 or n > 50000:
             return {}
         try:
             return json.loads(self.rfile.read(n).decode("utf-8"))
@@ -599,6 +926,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file("karte.html")
             if p.startswith("/neu/"):
                 return self.send_file("neu.html")
+            if p in ("/einstellungen", "/einstellungen/", "/settings"):
+                return self.send_file("einstellungen.html")
             if p == "/api/reg":
                 t = _tokens.get(q.get("token", ""))
                 if not t or t["exp"] < time.time():
@@ -609,35 +938,14 @@ class Handler(BaseHTTPRequestHandler):
             if p.startswith("/static/"):
                 return self.send_file(p[len("/static/"):])
             if p == "/api/config":
-                c = cfg()
-                return self.send_json({"station": c.get("station"), "title": c.get("title"),
-                                       "layout": c.get("layout", "list"), "page_seconds": c.get("page_seconds", 10), "show_seconds": c.get("show_seconds", 120),
-                                       "rows": c.get("rows", 0), "glance_seconds": c.get("glance_seconds", 15), "quick": c.get("quick_destinations", []), "formation_key": bool(formation_key()),
-                                       "formation_panel": c.get("formation_panel", True),
-                                       "formation_order": c.get("formation_order", "a_left"),
-                                       "bus_station": c.get("bus_station", "Winterthur, Technikum"),
-                                       "bus_panel": c.get("bus_panel", True),
-                                       "bus_title": c.get("bus_title", ""),
-                                       "departure_animation": c.get("departure_animation", "left"),
-                                       "footer": c.get("footer", True),
-                                       "stoerung": c.get("stoerung", "") or (DEMO_STOERUNG if DEMO else ""),
-                                       "demo": DEMO, "wifi": {k: v for k, v in (c.get("hotspot") or {}).items()
-                                                              if k in ("ssid", "password")} or None})
+                return self.send_json(public_config())
+            if p == "/api/settings":
+                return self.send_json(settings_info())
             if p == "/api/board":
-                if DEMO:
-                    return self.send_json(demo_board())
-                c = cfg()
-                url = API + "stationboard?" + urllib.parse.urlencode({"station": c.get("station", "Winterthur"),
-                                                                       "limit": 60})
-                return self.send_json(fetch_json(url, ttl=25))
+                _board_seen["t"] = time.time()
+                return self.send_json(live_board("board"))
             if p == "/api/bus":
-                if DEMO:
-                    return self.send_json(demo_bus())
-                c = cfg()
-                url = API + "stationboard?" + urllib.parse.urlencode(
-                    [("station", c.get("bus_station", "Winterthur, Technikum")), ("limit", 30),
-                     ("transportations[]", "bus")])
-                return self.send_json(fetch_json(url, ttl=25))
+                return self.send_json(live_board("bus"))
             if p == "/api/connections":
                 frm, to = q.get("from", ""), q.get("to", "")
                 if not frm or not to:
@@ -655,9 +963,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(dict(data, _age=int(age)))
             if p == "/api/locations":
                 if DEMO:
-                    names = sorted({l[2] for l in DEMO_LINES} | {"Winterthur", "Zürich HB", "Bern"})
+                    names = sorted({l[2] for l in DEMO_LINES} | {"Winterthur", "Zürich HB", "Bern", "Winterthur, Technikum"})
                     s = q.get("query", "").lower()
-                    return self.send_json({"stations": [{"name": n} for n in names if s in n.lower()][:8]})
+                    return self.send_json({"stations": [{"name": n, "id": str(8506000 + i)} for i, n in enumerate(names) if s in n.lower()][:8]})
                 url = API + "locations?" + urllib.parse.urlencode({"query": q.get("query", ""), "type": "station"})
                 return self.send_json(fetch_json(url, ttl=3600))
             if p == "/api/formation":
@@ -665,7 +973,8 @@ class Handler(BaseHTTPRequestHandler):
                                                 q.get("operator", ""), q.get("category", ""), q.get("uic", ""),
                                                 q.get("raw") == "1"))
             if p == "/api/state":
-                _board_seen["t"] = time.time()
+                if not q.get("settings"):
+                    _board_seen["t"] = time.time()
                 with _lock:
                     return self.send_json(dict(_state))
             if p == "/api/events":
@@ -685,11 +994,11 @@ class Handler(BaseHTTPRequestHandler):
             while True:
                 _board_seen["t"] = time.time()
                 with _changed:
-                    if last == _state["seq"]:
+                    if last == (_state["seq"], _state["cfg"]):
                         _changed.wait(15)
                     st = dict(_state)
-                if st["seq"] != last:
-                    last = st["seq"]
+                if (st["seq"], st["cfg"]) != last:
+                    last = (st["seq"], st["cfg"])
                     self.wfile.write(("data: " + json.dumps(st, ensure_ascii=False) + "\n\n").encode("utf-8"))
                 else:
                     self.wfile.write(b": ping\n\n")  # hält die Verbindung offen
@@ -715,29 +1024,50 @@ class Handler(BaseHTTPRequestHandler):
             set_show(show)
             return self.send_json({"ok": True, "show": show})
         if p == "/api/scan":
-            code = str(body.get("code") or "")[:300]
-            now = time.time()
-            again = _last_scan["code"] == norm_code(code) and now - _last_scan["t"] < 12
-            _last_scan.update(code=norm_code(code), t=now)
-            show = resolve_scan(code)
-            log(f"[Scan] Karte …{norm_code(code)[-4:]}: " + (f"{show.get('name') or ''} {show['from']} → {show['to']}" if show else "unbekannt"))
-            if show and not again:
-                prefetch_show(show, "Scan")
-            if show and again and norm_code(code) in all_cards():
-                # gleiche Karte nochmals innert 12 s: Strecke ändern
-                start_register(norm_code(code), show)
-                return self.send_json({"ok": True, "register": True})
-            if show:
-                set_show(show)
-                return self.send_json({"ok": True, "show": show})
-            if len(norm_code(code)) >= 4:
-                start_register(norm_code(code), None)
-            else:
-                with _lock:
-                    _state["seq"] += 1
-                    _state["unknown"] = code
-                    _changed.notify_all()
-            return self.send_json({"ok": False, "unknown": code})
+            return self.send_json(handle_scan(body.get("code"), "Browser"))
+        if p == "/api/settings":
+            values = body.get("values") or {}
+            # die Tafel selbst darf nur die Breite der Bus-Spalte speichern (Trennbalken), alles andere braucht die PIN
+            if not (body.get("from") == "board" and set(values) <= {"bus_size"}) and not self.pin_ok():
+                return self.send_json({"error": "PIN falsch", "pin": True}, 403)
+            if not isinstance(values, dict):
+                return self.send_json({"error": "values fehlt"}, 400)
+            save_settings(values)
+            return self.send_json({"ok": True})
+        if p in ("/api/cards", "/api/cards/delete", "/api/learn", "/api/key", "/api/key/test", "/api/settings/reset") and not self.pin_ok():
+            return self.send_json({"error": "PIN falsch", "pin": True}, 403)
+        if p == "/api/cards":
+            code = norm_code(body.get("code"))
+            frm, to = str(body.get("from") or "").strip()[:80], str(body.get("to") or "").strip()[:80]
+            if len(code) < 4:
+                return self.send_json({"error": "Karten-Nr. fehlt (mind. 4 Zeichen)"}, 400)
+            if not frm or not to:
+                return self.send_json({"error": "Von und Nach angeben"}, 400)
+            save_card(code, {"name": str(body.get("name") or "").strip()[:40], "from": frm, "to": to,
+                             "via": via_list(body.get("via"))}, body.get("old_code"))
+            return self.send_json({"ok": True})
+        if p == "/api/cards/delete":
+            return self.send_json({"ok": delete_card(body.get("code"))})
+        if p == "/api/learn":
+            with _lock:
+                _learn["until"] = time.time() + 60 if body.get("on", True) else 0
+                _state["learned"] = None
+            return self.send_json({"ok": True})
+        if p == "/api/key":
+            save_formation_key(body.get("key"))
+            return self.send_json({"ok": True, "key": key_info()})
+        if p == "/api/key/test":
+            key = str(body.get("key") or "").strip() or formation_key()
+            if not key:
+                return self.send_json({"ok": False, "msg": "Kein Key eingetragen"})
+            return self.send_json(test_formation_key(key))
+        if p == "/api/settings/reset":
+            with _lock:
+                if os.path.exists(SETTINGS_PATH):
+                    os.replace(SETTINGS_PATH, SETTINGS_PATH + ".bak")
+                _state["cfg"] += 1
+                _changed.notify_all()
+            return self.send_json({"ok": True})
         if p == "/api/register":
             with _lock:
                 t = _tokens.get(str(body.get("token") or ""))
@@ -783,11 +1113,43 @@ def make_server(port):
     return ThreadingHTTPServer(("0.0.0.0", port), Handler)
 
 
+def key_info():
+    k, src = formation_key_source()
+    return {"set": bool(k), "source": src, "end": k[-4:] if k else ""}
+
+
+def public_config():
+    """Was die Tafel braucht (ohne Karten, Keys, PIN)."""
+    c = cfg()
+    out = {k: v for k, v in c.items() if k in EDITABLE and k not in ("quick_destinations", "prefetch_minutes")}
+    out.update(version=version_text(), demo=DEMO, formation_key=bool(formation_key()),
+               quick=c.get("quick_destinations", []),
+               stoerung=c.get("stoerung", "") or (DEMO_STOERUNG if DEMO else ""),
+               wifi={k: v for k, v in (c.get("hotspot") or {}).items() if k in ("ssid", "password") and v} or None)
+    return out
+
+
+def settings_info():
+    """Alles für die Einstellungsseite."""
+    c = cfg()
+    own = {norm_code(k) for k in load_cards()}
+    cards = [dict(v, code=k, fixed=k not in own) for k, v in sorted(all_cards().items(), key=lambda kv: (kv[1].get("name") or "").lower())]
+    return {"settings": {k: c.get(k) for k in sorted(EDITABLE)}, "defaults": {k: DEFAULTS[k] for k in sorted(EDITABLE)},
+            "cards": cards, "key": key_info(), "version": version_text(), "demo": DEMO,
+            "pin": bool(c.get("settings_pin")), "reader": dict(_reader), "base_url": base_url()}
+
+
 def main():
     port = int(cfg().get("port", 8080))
     srv = make_server(port)
     threading.Thread(target=prefetch_loop, daemon=True).start()
-    print(f"Abfahrtstafel läuft auf http://localhost:{port}/  (Handy: /handy){'  [DEMO]' if DEMO else ''}")
+    threading.Thread(target=live_loop, daemon=True).start()
+    start_nfc()
+    print(f"Abfahrtstafel v{version_text()} läuft auf http://127.0.0.1:{port}/   Einstellungen: /einstellungen"
+          f"{'  [DEMO]' if DEMO else ''}")
+    if "--open" in sys.argv:
+        import webbrowser
+        threading.Timer(1.0, lambda: webbrowser.open(f"http://127.0.0.1:{port}/")).start()
     key, src = formation_key_source()
     if key:
         print(f"Formation-API-Key gefunden ({src}, endet auf …{key[-4:]}).")

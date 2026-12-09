@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Abfahrtstafel</title>
-<script src="/static/qrcode.js"></script>
+<script src="/static/qrcode.js" defer></script>
 <style>
   :root {
+    --vw: 1vw; --vh: 1vh;
     --blue: #2d3480;
     --blue-dark: #1b2063;
     --line: rgba(255,255,255,.28);
@@ -16,7 +17,7 @@
     --red: #eb0000;
     --grey: #c9cde8;
     --head: #dcdcdc;
-    --row-h: 6.4vh;
+    --row-h: calc(6.4 * var(--vh) * var(--ts, 1));
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   [hidden] { display: none !important; }
@@ -25,40 +26,41 @@
   body.nocursor, body.nocursor * { cursor: none !important; }
 
   /* ------------ Kopfzeile mit Uhren ------------- */
-  #top { position: relative; z-index: 22; display: flex; align-items: center; gap: 1.6vw; padding: 1vh 2vw; background: var(--blue-dark); }
-  .aclock { height: 12vh; width: 12vh; flex: none; }
+  #top { position: relative; z-index: 22; display: flex; align-items: center; gap: calc(1.6 * var(--vw)); padding: calc(1 * var(--vh)) calc(2 * var(--vw)); background: var(--blue-dark); }
+  .aclock { height: calc(12 * var(--vh)); width: calc(12 * var(--vh)); flex: none; }
   .aclock .face { fill: #fff; }
   .aclock .tick { fill: #111; }
   .aclock .hand { fill: #111; }
   .aclock .sec { fill: var(--red); }
-  #top h1 { font-size: 5vh; font-weight: 700; letter-spacing: .01em; line-height: 1.05; }
-  #top .sub { font-size: 2.2vh; color: var(--grey); margin-top: .3vh; }
+  #top h1 { font-size: calc(5 * var(--vh)); font-weight: 700; letter-spacing: .01em; line-height: 1.05; }
+  #top .sub { font-size: calc(2.2 * var(--vh)); color: var(--grey); margin-top: calc(.3 * var(--vh)); }
   .dclock { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
-  .dclock .hm { font-size: 8vh; font-weight: 700; line-height: 1; letter-spacing: .02em; }
-  .dclock .hm small { font-size: 4.4vh; color: var(--grey); font-weight: 700; }
-  .dclock .date { font-size: 2.2vh; color: var(--grey); margin-top: .4vh; }
+  .dclock .hm { font-size: calc(8 * var(--vh)); font-weight: 700; line-height: 1; letter-spacing: .02em; }
+  .dclock .hm small { font-size: calc(4.4 * var(--vh)); color: var(--grey); font-weight: 700; }
+  .dclock .date { font-size: calc(2.2 * var(--vh)); color: var(--grey); margin-top: calc(.4 * var(--vh)); }
 
   /* ------------ Störung ------------- */
-  .stoerung { display: flex; gap: 1.4vw; align-items: flex-start; background: var(--red); padding: 1.2vh 2vw; font-size: 2.9vh; line-height: 1.25; }
+  .stoerung { display: flex; gap: calc(1.4 * var(--vw)); align-items: flex-start; background: var(--red); padding: calc(1.2 * var(--vh)) calc(2 * var(--vw)); font-size: calc(2.9 * var(--vh)); line-height: 1.25; }
   .stoerung[hidden] { display: none; }
-  .stoerung svg { flex: none; width: 5.4vh; height: 5.4vh; }
+  .stoerung svg { flex: none; width: calc(5.4 * var(--vh)); height: calc(5.4 * var(--vh)); }
   .stoerung b { font-weight: 700; }
 
   /* ------------ Tafel ------------- */
   body { display: flex; flex-direction: column; }
   #board { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .head, .row { display: grid; grid-template-columns: 6.6vw 6.8vw 1fr 5vw 15vw; align-items: center; column-gap: .9vw; padding: 0 1.4vw; }
-  .head { background: var(--head); color: var(--blue); font-size: 2.2vh; font-weight: 700; padding-top: .5vh; padding-bottom: .5vh; }
-  .head .pl, .row .pl { text-align: right; }
-  #rows { flex: 1; overflow: hidden; min-height: 0; display: flex; gap: .5vw; background: var(--blue-dark); }
+  .head, .row { display: grid; grid-template-columns: calc(6.6 * var(--vw)) calc(6.8 * var(--vw)) 1fr calc(3.6 * var(--vw)) calc(8.5 * var(--vw)); align-items: center; column-gap: calc(.9 * var(--vw)); padding: 0 calc(1.4 * var(--vw)); }
+  .head { background: var(--head); color: var(--blue); font-size: calc(2.2 * var(--vh)); font-weight: 700; padding-top: calc(.5 * var(--vh)); padding-bottom: calc(.5 * var(--vh)); }
+  .head .pl, .row .pl { text-align: center; }
+  .head > div:last-child { white-space: nowrap; }
+  #rows { flex: 1; overflow: hidden; min-height: 0; display: flex; gap: calc(.5 * var(--vw)); background: var(--blue-dark); }
   .col { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--blue); }
   .colrows { flex: 1; min-height: 0; overflow: hidden; }
   .head .pg { text-align: right; font-weight: 400; }
   /* zwei Spalten: etwas schmalere Zeilen */
-  .cols .head, .cols .row { grid-template-columns: 5.2vw 5.4vw 1fr 3.2vw 7.4vw; column-gap: .6vw; padding: 0 1vw; }
+  .cols .head, .cols .row { grid-template-columns: calc(5.2 * var(--vw)) calc(5.4 * var(--vw)) 1fr calc(3 * var(--vw)) calc(6 * var(--vw)); column-gap: calc(.6 * var(--vw)); padding: 0 calc(1 * var(--vw)); }
   .cols .row { font-size: calc(var(--row-h) * .46); }
   .cols .row .to .via { font-size: .8em; }
-  .row { min-height: var(--row-h); border-bottom: 1px solid var(--line); font-size: calc(var(--row-h) * .5); padding-top: .4vh; padding-bottom: .4vh; }
+  .row { min-height: var(--row-h); border-bottom: 1px solid var(--line); font-size: calc(var(--row-h) * .5); padding-top: calc(.4 * var(--vh)); padding-bottom: calc(.4 * var(--vh)); }
   .row .t { font-weight: 700; font-variant-numeric: tabular-nums; }
   .row .to { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row .to b { font-weight: 700; }
@@ -71,17 +73,17 @@
   .row .note .dl { color: var(--yellow); font-weight: 700; }
   .row .t .dl { color: var(--yellow); font-size: .62em; margin-left: .3em; font-weight: 700; }
   .row .note .aus { display: block; background: var(--red); padding: .05em .35em; font-size: 1.1em; }
-  .row .info { grid-column: 2 / -1; color: var(--yellow); font-size: .78em; padding-bottom: .2vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .info { grid-column: 2 / -1; color: var(--yellow); font-size: .78em; padding-bottom: calc(.2 * var(--vh)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row.gone { opacity: .45; }
   .row.cxl .t, .row.cxl .to b { text-decoration: line-through; text-decoration-thickness: .08em; }
-  .row.feat { background: rgba(255,255,255,.1); box-shadow: inset .45vw 0 0 var(--white); }
+  .row.feat { background: rgba(255,255,255,.1); box-shadow: inset calc(.45 * var(--vw)) 0 0 var(--white); }
 
   /* ------------ Abfahrts-Animation ------------- */
   /* abgefahrener Zug: Zeile fährt beschleunigend zur Seite weg, danach rücken die anderen nach oben */
   .row.leave { animation: abfahrt var(--leave-ms, 1600ms) cubic-bezier(.55,0,.9,.4) forwards; position: relative; z-index: 2; }
   .row.leave.right { animation-name: abfahrt-r; }
-  @keyframes abfahrt { 0% { transform: translateX(0); } 12% { transform: translateX(.6vw); } 100% { transform: translateX(-110vw); } }
-  @keyframes abfahrt-r { 0% { transform: translateX(0); } 12% { transform: translateX(-.6vw); } 100% { transform: translateX(110vw); } }
+  @keyframes abfahrt { 0% { transform: translateX(0); } 12% { transform: translateX(calc(.6 * var(--vw))); } 100% { transform: translateX(-110vw); } }
+  @keyframes abfahrt-r { 0% { transform: translateX(0); } 12% { transform: translateX(-.6vw); } 100% { transform: translateX(calc(110 * var(--vw))); } }
   .row.enter { animation: einfahrt .8s ease-out both; }
   @keyframes einfahrt { from { opacity: 0; transform: translateY(40%); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .row.leave, .row.enter { animation-duration: 1ms; } }
@@ -89,28 +91,34 @@
   /* ------------ Bus-Spalte ------------- */
   #main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   #board { flex-direction: row; }
-  #bus { width: 27vw; flex: none; display: flex; flex-direction: column; background: var(--blue-dark); border-left: .5vw solid var(--blue-dark); }
-  #bus .bhead { background: var(--head); color: var(--blue); padding: .5vh 1vw; font-size: 2.2vh; font-weight: 700; display: flex; justify-content: space-between; gap: 1vw; white-space: nowrap; }
+  #bus { width: calc(27 * var(--vw)); flex: none; display: flex; flex-direction: column; background: var(--blue-dark); }
+  #bus .bhead { background: var(--head); color: var(--blue); padding: calc(.5 * var(--vh)) calc(1 * var(--vw)); font-size: calc(2.2 * var(--vh)); font-weight: 700; display: flex; justify-content: space-between; gap: calc(1 * var(--vw)); white-space: nowrap; }
   #bus .bhead span:last-child { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
   #busrows { flex: 1; min-height: 0; overflow: hidden; background: var(--blue); }
-  #bus .row { grid-template-columns: 3.6vw 1fr auto; column-gap: .8vw; padding: 0 1vw; font-size: calc(var(--row-h) * .44); cursor: default; }
-  #bus .row .t { text-align: right; white-space: nowrap; }
+  /* Linie | Ziel | Zeit | Verspätung: Zeit und Verspätung haben je eine feste Spalte, so stehen alle Zeiten bündig */
+  #bus .row { grid-template-columns: calc(3.6 * var(--vw)) 1fr auto 2.3em; column-gap: calc(.8 * var(--vw)); padding: 0 calc(1 * var(--vw)); font-size: calc(var(--row-h) * .44); cursor: default; }
+  #bus .row .t { white-space: nowrap; }
+  #bus .row .bd { justify-self: start; white-space: nowrap; }
+  #bus .row .aus { grid-column: 3 / -1; justify-self: end; background: var(--red); padding: 0 .2em; font-size: .8em; }
   /* Bus-Verspätung gut lesbar: fast so gross wie die Zeit, auf gelbem Grund */
-  #bus .row .t .dl { font-size: .9em; margin-left: .35em; background: var(--yellow); color: var(--blue-dark); padding: 0 .18em; border-radius: .12em; }
+  #bus .row .dl { font-size: .9em; background: var(--yellow); color: var(--blue-dark); padding: 0 .18em; border-radius: .12em; font-weight: 700; }
   #bus .row .to { font-weight: 700; }
   .badge.busl { background: var(--white); color: var(--blue-dark); min-width: 2.2em; text-align: center; border-radius: .2em; }
   #bus .row .min { font-weight: 400; color: var(--grey); font-size: .8em; }
-  #bus .empty { padding: 2vh 1vw; color: var(--grey); font-size: 2.2vh; }
+  #bus .empty { padding: calc(2 * var(--vh)) calc(1 * var(--vw)); color: var(--grey); font-size: calc(2.2 * var(--vh)); }
   .nobus #bus { display: none; }
-  .colsmode #bus { width: 22vw; }
-  .colsmode #bus .row { grid-template-columns: 2.8vw 1fr auto; column-gap: .6vw; padding: 0 .7vw; font-size: calc(var(--row-h) * .38); }
+  .colsmode #bus { width: calc(22 * var(--vw)); }
+  .colsmode #bus .row { grid-template-columns: calc(2.8 * var(--vw)) 1fr auto 2.3em; column-gap: calc(.6 * var(--vw)); padding: 0 calc(.7 * var(--vw)); font-size: calc(var(--row-h) * .38); }
 
   /* ------------ Fusszeile ------------- */
-  #foot { display: flex; align-items: center; gap: 1.2vw; padding: .5vh 2vw; background: var(--blue-dark); color: #9aa0d6; font-size: 1.75vh; white-space: nowrap; overflow: hidden; }
+  #foot { display: flex; align-items: center; gap: calc(1.2 * var(--vw)); padding: calc(.5 * var(--vh)) calc(2 * var(--vw)); background: var(--blue-dark); color: #9aa0d6; font-size: calc(1.75 * var(--vh)); white-space: nowrap; overflow: hidden; }
   #foot b { color: var(--white); }
   #foot .heart { color: var(--red); }
-  #foot .fun { margin-left: auto; font-style: italic; overflow: hidden; text-overflow: ellipsis; transition: opacity .6s; }
-  #foot svg { height: 2.2vh; width: auto; flex: none; }
+  #foot .ver { color: var(--grey); font-variant-numeric: tabular-nums; }
+  /* dezenter Hinweis auf den Kartenleser (statt der Sprüche) */
+  #foot .cardhint { margin-left: auto; display: inline-flex; align-items: center; gap: .6em; color: var(--grey); overflow: hidden; text-overflow: ellipsis; }
+  #foot .cardhint svg { height: calc(2.3 * var(--vh)); width: auto; flex: none; }
+  #foot .cardhint b { color: var(--white); font-weight: 700; }
 
   .badge { display: inline-block; min-width: 3.3em; text-align: left; font-weight: 700; font-size: .86em; line-height: 1.15;
     padding: .02em .25em; background: var(--white); color: #000; letter-spacing: -.01em; white-space: nowrap; }
@@ -118,121 +126,159 @@
   .badge.fern i { font-weight: 800; font-style: italic; letter-spacing: -.04em; }
   .badge.bus { background: #6b78d8; color: var(--white); }
 
-  .status { position: fixed; top: .3vh; right: 1vw; font-size: 1.4vh; color: #8a90c0; z-index: 25; }
-  .toast { position: fixed; left: 50%; bottom: 6vh; transform: translateX(-50%); background: var(--white); color: var(--blue-dark);
-    font-size: 2.8vh; font-weight: 700; padding: 1.4vh 2.4vw; border-radius: 1vh; box-shadow: 0 1vh 4vh rgba(0,0,0,.4); display: none; z-index: 30; }
+  .status { position: fixed; top: calc(.3 * var(--vh)); right: calc(1 * var(--vw)); font-size: calc(1.6 * var(--vh)); color: var(--yellow); z-index: 25; }
+  .toast { position: fixed; left: 50%; bottom: calc(6 * var(--vh)); transform: translateX(-50%); background: var(--white); color: var(--blue-dark);
+    font-size: calc(2.8 * var(--vh)); font-weight: 700; padding: calc(1.4 * var(--vh)) calc(2.4 * var(--vw)); border-radius: calc(1 * var(--vh)); box-shadow: 0 calc(1 * var(--vh)) calc(4 * var(--vh)) rgba(0,0,0,.4); display: none; z-index: 30; }
 
   /* ------------ Zugformation (Tafel unten) ------------- */
   /* Wagenreihung: Sektoren-Lineal + Wagen */
-  .wr { --car: 5vh; color: var(--blue-dark); }
-  .wr .strip { display: flex; align-items: flex-end; background: #eceef4; border-radius: .8vh; padding: .8vh 1.2vw 1.2vh; overflow: hidden; }
-  .wr .sg { display: flex; flex-direction: column; padding-left: .4vw; margin-left: .4vw; }
-  .wr.sek .sg { border-left: .25vh solid #8c90b4; }
+  .wr { --car: calc(5 * var(--vh)); color: var(--blue-dark); }
+  .wr .strip { display: flex; align-items: flex-end; background: #eceef4; border-radius: calc(.8 * var(--vh)); padding: calc(.8 * var(--vh)) calc(1.2 * var(--vw)) calc(1.2 * var(--vh)); overflow: hidden; }
+  .wr .sg { display: flex; flex-direction: column; padding-left: calc(.4 * var(--vw)); margin-left: calc(.4 * var(--vw)); }
+  .wr.sek .sg { border-left: calc(.25 * var(--vh)) solid #8c90b4; }
   .wr .sg:first-child { margin-left: 0; }
   .wr .sl { font-size: calc(var(--car) * .6); font-weight: 700; line-height: 1.15; min-height: 1.15em; }
-  .wr .cars { display: flex; gap: .35vw; align-items: flex-end; }
+  .wr .cars { display: flex; gap: calc(.35 * var(--vw)); align-items: flex-end; }
   .wr .car { display: flex; flex-direction: column; align-items: center; }
-  .wr .car.gap { margin-left: 1.4vw; }
+  .wr .car.gap { margin-left: calc(1.4 * var(--vw)); }
   .wr .cn { font-size: calc(var(--car) * .36); font-weight: 700; line-height: 1.35; min-height: 1.35em; color: #4a4f80; }
-  .wr .cb { position: relative; width: calc(var(--car) * 1.45); height: var(--car); background: var(--blue); color: #fff; border-radius: .6vh;
+  .wr .cb { position: relative; width: calc(var(--car) * 1.45); height: var(--car); background: var(--blue); color: #fff; border-radius: calc(.6 * var(--vh));
     display: flex; align-items: center; justify-content: center; gap: 4%; font-weight: 700; font-size: calc(var(--car) * .56); }
   .wr .cb svg { width: 40%; height: 64%; }
-  .wr .cb.k1 { background: #fff; color: var(--blue); box-shadow: inset 0 0 0 .3vh var(--blue); }
-  .wr .cb.k1::before { content: ""; position: absolute; left: .3vh; right: .3vh; top: .3vh; height: 16%; background: var(--yellow); border-radius: .3vh .3vh 0 0; }
+  .wr .cb.k1 { background: #fff; color: var(--blue); box-shadow: inset 0 0 0 calc(.3 * var(--vh)) var(--blue); }
+  .wr .cb.k1::before { content: ""; position: absolute; left: calc(.3 * var(--vh)); right: calc(.3 * var(--vh)); top: calc(.3 * var(--vh)); height: 16%; background: var(--yellow); border-radius: calc(.3 * var(--vh)) calc(.3 * var(--vh)) 0 0; }
   .wr .cb.other { background: #c3c6da; color: #4a4f80; }
   .wr .cb.loco { background: none; width: calc(var(--car) * 1.3); }
   .wr .cb.loco svg { width: 100%; height: 100%; }
-  .wr .cb.closed { background: repeating-linear-gradient(45deg, #b9bcd0 0 .5vh, #d6d8e4 .5vh 1vh); box-shadow: none; }
+  .wr .cb.closed { background: repeating-linear-gradient(45deg, #b9bcd0 0 calc(.5 * var(--vh)), #d6d8e4 calc(.5 * var(--vh)) calc(1 * var(--vh))); box-shadow: none; }
   .wr .cb.closed::before { display: none; }
   /* Perron-Abschnitt ohne Wagen */
   .wr .sg.leer .sl { color: #8c90b4; }
   .wr .cb.none { width: calc(var(--car) * .9); background: none; box-shadow: inset 0 -.35vh 0 #c3c6da; border-radius: 0; }
-  .wr .cb .k { position: absolute; right: .4vh; bottom: .1vh; font-size: calc(var(--car) * .28); line-height: 1.2; opacity: .85; }
-  .wr .sum { margin-top: 1vh; font-size: 2.2vh; color: var(--grey); display: flex; flex-wrap: wrap; gap: .4vh 1.6vw; }
+  .wr .cb .k { position: absolute; right: calc(.4 * var(--vh)); bottom: calc(.1 * var(--vh)); font-size: calc(var(--car) * .28); line-height: 1.2; opacity: .85; }
+  .wr .sum { margin-top: calc(1 * var(--vh)); font-size: calc(2.2 * var(--vh)); color: var(--grey); display: flex; flex-wrap: wrap; gap: calc(.4 * var(--vh)) calc(1.6 * var(--vw)); }
   .wr .sum b { color: var(--white); }
   .wr .sum .ex { color: var(--yellow); }
-  .wr.small { --car: 4vh; }
+  .wr.small { --car: calc(4 * var(--vh)); }
 
   /* ------------ Detail einer Abfahrt (antippen) ------------- */
   .row { cursor: pointer; }
-  #detail { position: fixed; left: 0; right: 0; bottom: 0; top: var(--top-h, 14vh); background: var(--blue); display: none; flex-direction: column; z-index: 21; }
+  #detail { position: fixed; left: 0; right: 0; bottom: 0; top: var(--top-h, calc(14 * var(--vh))); background: var(--blue); display: none; flex-direction: column; z-index: 21; }
   #detail.on { display: flex; }
-  .dhead { display: flex; align-items: center; gap: 2vw; padding: 3vh 3vw 1vh; font-size: 6vh; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .dhead .badge { font-size: 4.6vh; }
+  .dhead { display: flex; align-items: center; gap: calc(2 * var(--vw)); padding: calc(3 * var(--vh)) calc(3 * var(--vw)) calc(1 * var(--vh)); font-size: calc(6 * var(--vh)); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dhead .badge { font-size: calc(4.6 * var(--vh)); }
   .dhead .dest { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dhead .gl { font-size: 3vh; color: var(--grey); font-weight: 400; text-align: right; }
-  .dhead .gl b { display: block; font-size: 7vh; color: var(--white); line-height: 1; }
-  .dvia { padding: 0 3vw 2vh; font-size: 2.6vh; color: var(--via); line-height: 1.5; }
-  .dvia span { white-space: nowrap; margin-right: 1.6vw; }
-  .dvia span b { color: var(--white); font-variant-numeric: tabular-nums; margin-right: .4vw; }
-  .dstat { padding: 0 3vw 2vh; font-size: 3vh; }
-  .dform { padding: 1vh 3vw; }
-  .dform .err { font-size: 2.4vh; }
-  .dhint { margin-top: auto; font-size: 1.8vh; color: var(--grey); padding: 0 3vw 1.4vh; }
+  .dhead .gl { font-size: calc(3 * var(--vh)); color: var(--grey); font-weight: 400; text-align: right; }
+  .dhead .gl b { display: block; font-size: calc(7 * var(--vh)); color: var(--white); line-height: 1; }
+  .dvia { padding: 0 calc(3 * var(--vw)) calc(2 * var(--vh)); font-size: calc(2.6 * var(--vh)); color: var(--via); line-height: 1.5; }
+  .dvia span { white-space: nowrap; margin-right: calc(1.6 * var(--vw)); }
+  .dvia span b { color: var(--white); font-variant-numeric: tabular-nums; margin-right: calc(.4 * var(--vw)); }
+  .dstat { padding: 0 calc(3 * var(--vw)) calc(2 * var(--vh)); font-size: calc(3 * var(--vh)); }
+  .dform { padding: calc(1 * var(--vh)) calc(3 * var(--vw)); }
+  .dform .err { font-size: calc(2.4 * var(--vh)); }
+  .dhint { margin-top: auto; font-size: calc(1.8 * var(--vh)); color: var(--grey); padding: 0 calc(3 * var(--vw)) calc(1.4 * var(--vh)); }
 
   /* ------------ Meine Verbindung ------------- */
-  #mine { position: fixed; left: 0; right: 0; bottom: 0; top: var(--top-h, 14vh); background: var(--blue); display: none; flex-direction: column; z-index: 20; }
+  #mine { position: fixed; left: 0; right: 0; bottom: 0; top: var(--top-h, calc(14 * var(--vh))); background: var(--blue); display: none; flex-direction: column; z-index: 20; }
   #mine.on { display: flex; }
-  .mtop { display: flex; align-items: baseline; gap: 2vw; padding: 1.2vh 2vw; background: var(--head); color: var(--blue); }
-  .mtop h2 { font-size: 3.6vh; }
-  .mtop .who { font-size: 2.4vh; font-weight: 700; }
-  .timer { height: .6vh; background: var(--yellow); transform-origin: left; }
-  .mbody { flex: 1; display: grid; grid-template-columns: 1.6fr 1fr; gap: 2vw; padding: 2vh 2vw; min-height: 0; }
-  .card { background: var(--blue-dark); border-radius: 1vh; padding: 2vh 1.6vw; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-  .card h3 { font-size: 2.2vh; color: var(--grey); font-weight: 400; margin-bottom: 1.2vh; text-transform: uppercase; letter-spacing: .08em; }
-  .sum2 { display: flex; align-items: baseline; gap: 1.6vw; flex-wrap: wrap; margin-bottom: 1.4vh; }
-  .sum2 .big { font-size: 6vh; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .sum2 .arr { font-size: 4vh; font-weight: 700; }
-  .sum2 .meta { font-size: 2.3vh; color: var(--grey); }
-  .sum2 > .late, .sum2 > .ok { font-size: 2.8vh; }
+  .mtop { display: flex; align-items: baseline; gap: calc(2 * var(--vw)); padding: calc(1.2 * var(--vh)) calc(2 * var(--vw)); background: var(--head); color: var(--blue); }
+  .mtop h2 { font-size: calc(3.6 * var(--vh)); }
+  .mtop .who { font-size: calc(2.4 * var(--vh)); font-weight: 700; }
+  .timer { height: calc(.6 * var(--vh)); background: var(--yellow); transform-origin: left; }
+  .mbody { flex: 1; display: grid; grid-template-columns: 1.6fr 1fr; gap: calc(2 * var(--vw)); padding: calc(2 * var(--vh)) calc(2 * var(--vw)); min-height: 0; }
+  .card { background: var(--blue-dark); border-radius: calc(1 * var(--vh)); padding: calc(2 * var(--vh)) calc(1.6 * var(--vw)); min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .card h3 { font-size: calc(2.2 * var(--vh)); color: var(--grey); font-weight: 400; margin-bottom: calc(1.2 * var(--vh)); text-transform: uppercase; letter-spacing: .08em; }
+  .sum2 { display: flex; align-items: baseline; gap: calc(1.6 * var(--vw)); flex-wrap: wrap; margin-bottom: calc(1.4 * var(--vh)); }
+  .sum2 .big { font-size: calc(6 * var(--vh)); font-weight: 800; font-variant-numeric: tabular-nums; }
+  .sum2 .arr { font-size: calc(4 * var(--vh)); font-weight: 700; }
+  .sum2 .meta { font-size: calc(2.3 * var(--vh)); color: var(--grey); }
+  .sum2 > .late, .sum2 > .ok { font-size: calc(2.8 * var(--vh)); }
   .late { color: var(--yellow); font-weight: 700; }
   .ok { color: #8ef0a8; font-weight: 700; }
   .sections { overflow: hidden; flex: 1; min-height: 0; }
-  .sec { margin-bottom: 1.6vh; }
-  .sechead { display: flex; align-items: center; gap: 1vw; font-size: 2.6vh; margin-bottom: .8vh; flex-wrap: wrap; }
+  .sec { margin-bottom: calc(1.6 * var(--vh)); }
+  .sechead { display: flex; align-items: center; gap: calc(1 * var(--vw)); font-size: calc(2.6 * var(--vh)); margin-bottom: calc(.8 * var(--vh)); flex-wrap: wrap; }
   .sechead .dir { font-weight: 700; }
   .sechead .occ { margin-left: auto; }
-  .secform { margin: 1.4vh 0 0; }
-  .legs { display: grid; gap: 1.2vh; margin-top: 1vh; }
-  .leg { display: grid; grid-template-columns: 7vw 9vw 1fr auto; align-items: center; gap: 1vw; font-size: 2.8vh; }
+  .secform { margin: calc(1.4 * var(--vh)) 0 0; }
+  .legs { display: grid; gap: calc(1.2 * var(--vh)); margin-top: calc(1 * var(--vh)); }
+  .leg { display: grid; grid-template-columns: calc(7 * var(--vw)) calc(9 * var(--vw)) 1fr auto; align-items: center; gap: calc(1 * var(--vw)); font-size: calc(2.8 * var(--vh)); }
   .leg .lt { font-weight: 700; font-variant-numeric: tabular-nums; }
   .leg .lg { color: var(--grey); }
   .leg .lg b { color: var(--white); }
   .leg .lf b { font-weight: 700; }
   .leg .lf small { color: var(--grey); font-size: .8em; margin-left: .5em; }
-  .legx { font-size: 2.2vh; color: var(--grey); padding-left: 8vw; }
-  .stops { list-style: none; border-left: .5vh solid var(--white); margin-left: 1vw; padding-left: 1.2vw; }
-  .stops li { font-size: 2.2vh; padding: .25vh 0; display: grid; grid-template-columns: 8.5vw 1fr auto; gap: 1vw; position: relative; }
-  .stops li::before { content: ""; position: absolute; left: calc(-1.2vw - .75vh); top: 1.1vh; width: 1vh; height: 1vh; background: var(--white); border-radius: 50%; }
-  .stops li.end { font-weight: 700; font-size: 2.5vh; }
-  .stops li.end::before { width: 1.6vh; height: 1.6vh; left: calc(-1.2vw - 1.05vh); top: .9vh; }
+  .legx { font-size: calc(2.2 * var(--vh)); color: var(--grey); padding-left: calc(8 * var(--vw)); }
+  .stops { list-style: none; border-left: calc(.5 * var(--vh)) solid var(--white); margin-left: calc(1 * var(--vw)); padding-left: calc(1.2 * var(--vw)); }
+  .stops li { font-size: calc(2.2 * var(--vh)); padding: calc(.25 * var(--vh)) 0; display: grid; grid-template-columns: calc(8.5 * var(--vw)) 1fr auto; gap: calc(1 * var(--vw)); position: relative; }
+  .stops li::before { content: ""; position: absolute; left: calc(-1.2vw - calc(.75 * var(--vh))); top: calc(1.1 * var(--vh)); width: calc(1 * var(--vh)); height: calc(1 * var(--vh)); background: var(--white); border-radius: 50%; }
+  .stops li.end { font-weight: 700; font-size: calc(2.5 * var(--vh)); }
+  .stops li.end::before { width: calc(1.6 * var(--vh)); height: calc(1.6 * var(--vh)); left: calc(-1.2vw - calc(1.05 * var(--vh))); top: calc(.9 * var(--vh)); }
   .stops li.skip { color: var(--grey); font-style: italic; }
   .stops li.skip::before { display: none; }
-  .walk { font-size: 2.2vh; color: var(--grey); margin: 0 0 1.4vh 1vw; }
-  .occ { display: inline-flex; gap: .2vw; align-items: center; font-size: 1.8vh; color: var(--grey); }
-  .occ svg { height: 2.4vh; width: auto; }
+  .walk { font-size: calc(2.2 * var(--vh)); color: var(--grey); margin: 0 0 calc(1.4 * var(--vh)) calc(1 * var(--vw)); }
+  .occ { display: inline-flex; gap: calc(.2 * var(--vw)); align-items: center; font-size: calc(1.8 * var(--vh)); color: var(--grey); }
+  .occ svg { height: calc(2.4 * var(--vh)); width: auto; }
   .later { list-style: none; overflow: hidden; }
-  .later li { display: grid; grid-template-columns: 8vw 1fr auto; gap: 1vw; align-items: center; padding: 1.3vh 0; border-bottom: 1px solid var(--line); font-size: 2.6vh; }
+  .later li { display: grid; grid-template-columns: calc(8 * var(--vw)) 1fr auto; gap: calc(1 * var(--vw)); align-items: center; padding: calc(1.3 * var(--vh)) 0; border-bottom: 1px solid var(--line); font-size: calc(2.6 * var(--vh)); }
   .later li .tt { font-weight: 800; font-variant-numeric: tabular-nums; }
-  .later li .sub { font-size: 1.9vh; color: var(--grey); }
+  .later li .sub { font-size: calc(1.9 * var(--vh)); color: var(--grey); }
   .later li.first { background: rgba(255,255,255,.07); }
-  .err { color: var(--yellow); font-size: 2.6vh; padding: 2vh 0; }
-  .hint { font-size: 1.8vh; color: var(--grey); padding: 0 2vw 1.4vh; }
+  .err { color: var(--yellow); font-size: calc(2.6 * var(--vh)); padding: calc(2 * var(--vh)) 0; }
+  .hint { font-size: calc(1.8 * var(--vh)); color: var(--grey); padding: 0 calc(2 * var(--vw)) calc(1.4 * var(--vh)); }
 
   /* ------------ Karte registrieren ------------- */
   #reg { position: fixed; inset: 0; background: rgba(10,14,60,.94); display: none; align-items: center; justify-content: center; z-index: 25; }
   #reg.on { display: flex; }
-  .regbox { background: var(--blue); border: .3vh solid var(--white); border-radius: 1.6vh; padding: 4vh 3vw; width: min(86vw, 1500px); display: grid; gap: 2.4vh; }
-  .regbox h2 { font-size: 5vh; }
-  .regbox > p { font-size: 2.6vh; color: var(--grey); }
-  .steps { display: flex; gap: 3vw; justify-content: center; }
-  .step { display: grid; gap: 1.4vh; justify-items: center; text-align: center; flex: 1; max-width: 40vw; }
-  .step .num { width: 5vh; height: 5vh; border-radius: 50%; background: var(--yellow); color: var(--blue-dark); font-size: 3vh; font-weight: 800; display: grid; place-items: center; }
-  .step b { font-size: 3vh; }
-  .step .qr { background: var(--white); padding: 1.6vh; border-radius: 1.2vh; width: 36vh; height: 36vh; }
+  .regbox { background: var(--blue); border: calc(.3 * var(--vh)) solid var(--white); border-radius: calc(1.6 * var(--vh)); padding: calc(4 * var(--vh)) calc(3 * var(--vw)); width: min(calc(86 * var(--vw)), 1500px); display: grid; gap: calc(2.4 * var(--vh)); }
+  .regbox h2 { font-size: calc(5 * var(--vh)); }
+  .regbox > p { font-size: calc(2.6 * var(--vh)); color: var(--grey); }
+  .steps { display: flex; gap: calc(3 * var(--vw)); justify-content: center; }
+  .step { display: grid; gap: calc(1.4 * var(--vh)); justify-items: center; text-align: center; flex: 1; max-width: calc(40 * var(--vw)); }
+  .step .num { width: calc(5 * var(--vh)); height: calc(5 * var(--vh)); border-radius: 50%; background: var(--yellow); color: var(--blue-dark); font-size: calc(3 * var(--vh)); font-weight: 800; display: grid; place-items: center; }
+  .step b { font-size: calc(3 * var(--vh)); }
+  .step .qr { background: var(--white); padding: calc(1.6 * var(--vh)); border-radius: calc(1.2 * var(--vh)); width: calc(36 * var(--vh)); height: calc(36 * var(--vh)); }
   .step .qr svg { width: 100%; height: 100%; display: block; }
-  .step small { font-size: 2vh; color: var(--grey); word-break: break-all; }
-  .regcode { font-size: 1.8vh; color: var(--grey); display: flex; justify-content: space-between; }
+  .step small { font-size: calc(2 * var(--vh)); color: var(--grey); word-break: break-all; }
+  .regcode { font-size: calc(1.8 * var(--vh)); color: var(--grey); display: flex; justify-content: space-between; }
+
+  /* ------------ Ansicht: gedreht / Hochformat ------------- */
+  html.rot90, html.rot270 { --vw: 1vh; --vh: 1vw; }
+  html.rot90 body, html.rot270 body { position: fixed; top: 0; left: 0; width: 100vh; height: 100vw; transform-origin: top left; }
+  html.rot90 body { transform: rotate(90deg) translateY(-100%); }
+  html.rot270 body { transform: rotate(-90deg) translateX(-100%); }
+  html.rot90 #detail, html.rot90 #mine, html.rot270 #detail, html.rot270 #mine, html.rot90 #reg, html.rot270 #reg { position: absolute; }
+  /* Hochformat: Schrift im Verhältnis zur Breite wie im Querformat, Bus-Spalte unten */
+  html.portrait { --vh: calc(var(--vw) * .62); }
+  html.portrait #board { flex-direction: column; min-height: 0; }
+  html.portrait #main { min-height: 0; }
+  html.portrait #bus { width: auto; height: 34%; }
+  html.portrait .colsmode #bus { width: auto; }
+  html.portrait .head, html.portrait .row { grid-template-columns: calc(9 * var(--vw)) calc(9 * var(--vw)) 1fr calc(5 * var(--vw)) calc(12 * var(--vw)); }
+  html.portrait #bus .row { grid-template-columns: calc(7 * var(--vw)) 1fr auto 2.3em; }
+  html.portrait .mbody { grid-template-columns: 1fr; }
+  .colrows, #busrows { position: relative; }
+
+
+  /* ------------ Zahnrad (nur sichtbar, wenn die Maus bewegt wird) ------------- */
+  #gear { position: fixed; right: calc(1 * var(--vw)); bottom: calc(5 * var(--vh)); z-index: 26; width: calc(6 * var(--vh)); height: calc(6 * var(--vh)); padding: calc(1 * var(--vh));
+    border-radius: 50%; background: var(--white); color: var(--blue-dark); box-shadow: 0 .5vh 2vh rgba(0,0,0,.4); transition: opacity .4s; }
+  #gear svg { width: 100%; height: 100%; display: block; }
+  body.nocursor #gear, html.preview #gear { opacity: 0; pointer-events: none; }
+
+  /* ------------ Trennbalken Zug | Bus (ziehen zum Verschieben) ------------- */
+  #split { flex: none; width: calc(.5 * var(--vw)); background: var(--blue-dark); position: relative; cursor: col-resize; touch-action: none; z-index: 3; }
+  #split::before { content: ""; position: absolute; inset: 0 calc(-1 * var(--vw)); }   /* grössere Greiffläche */
+  #split span { position: absolute; left: 50%; top: 50%; width: calc(.35 * var(--vw)); height: calc(8 * var(--vh)); transform: translate(-50%, -50%);
+    border-radius: 99px; background: var(--grey); opacity: .9; transition: opacity .4s; }
+  #split.drag span, #split:hover span { background: var(--yellow); }
+  body.nocursor #split span, html.preview #split span { opacity: 0; }
+  .nobus #split { display: none; }
+  #board.sized #bus { width: var(--bus-size); }
+  html.portrait #split { width: auto; height: calc(.5 * var(--vh)); cursor: row-resize; }
+  html.portrait #split::before { inset: calc(-1 * var(--vh)) 0; }
+  html.portrait #split span { width: calc(8 * var(--vw)); height: calc(.35 * var(--vh)); }
+  html.portrait #board.sized #bus { width: auto; height: var(--bus-size); }
 </style>
 </head>
 <body>
@@ -261,16 +307,20 @@
     </div>
     <div id="rows"></div>
   </div>
+  <div id="split" title="Ziehen: Breite der Bus-Spalte ändern · Doppelklick: Standard"><span></span></div>
   <aside id="bus">
-    <div class="bhead"><span>Bus</span><span id="busTitle">Winterthur, Technikum</span></div>
+    <div class="bhead"><span id="busHead">Bus</span><span id="busTitle">Winterthur, Technikum</span></div>
     <div id="busrows"></div>
   </aside>
 </div>
 
 <div id="foot">
-  <svg viewBox="0 0 40 20" aria-hidden="true"><path d="M4 3h26c4 0 7 3 8 7l1 5H2V5a2 2 0 0 1 2-2z" fill="#fff"/><rect x="6" y="6" width="5" height="4" rx="1" fill="#2d3480"/><rect x="14" y="6" width="5" height="4" rx="1" fill="#2d3480"/><rect x="22" y="6" width="5" height="4" rx="1" fill="#2d3480"/><path d="M31 6h3l2 4h-5z" fill="#2d3480"/><circle cx="9" cy="17" r="2" fill="#fff"/><circle cx="30" cy="17" r="2" fill="#fff"/></svg>
-  <span>built by <b>Leo</b> &amp; <b>Claude</b> <span class="heart">♥</span> · Feedback welcome → <b>Leo Pavlovic</b></span>
-  <span class="fun" id="fun"></span>
+  <span class="ver" id="ver"></span>
+  <span>built by <b>Leo</b> &amp; <b>Claude</b> <span class="heart">♥</span></span>
+  <span class="cardhint" id="cardhint" hidden>
+    <svg viewBox="0 0 34 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="1.5" y="4" width="19" height="14" rx="2.2"/><path d="M5 13.5h6M5 9.5h3"/><path d="M24.5 7.5a6 6 0 0 1 0 7M28 5a10 10 0 0 1 0 12M31.5 2.5a14 14 0 0 1 0 17"/></svg>
+    <span id="cardhintText"></span>
+  </span>
 </div>
 
 <div id="detail">
@@ -312,12 +362,14 @@
   </div>
 </div>
 
+<a id="gear" href="/einstellungen" title="Einstellungen" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
+
 <div class="toast" id="toast"></div>
 <div class="status" id="status"></div>
 
 <script>
 const $ = s => document.querySelector(s);
-let CFG = { glance_seconds: 15 };
+let CFG = { glance_seconds: 15 };   // kommt vom Server (/api/config): config.json + Einstellungen
 const glanceMs = () => Math.max(5, Math.min(60, +CFG.glance_seconds || 15)) * 1000;
 let boardData = null;
 let lastSeq = null;
@@ -399,7 +451,7 @@ function upcoming() {
   const now = Date.now() / 1000;
   return (boardData && boardData.stationboard || []).filter(d => {
     const s = d.stop;
-    return (s.departureTimestamp + (s.delay || 0) * 60) > now - 30;
+    return (s.departureTimestamp + (s.delay || 0) * 60) > now - 30 && passes(d);
   });
 }
 function rowHtml(d, idx) {
@@ -427,12 +479,14 @@ function rowHtml(d, idx) {
 let page = 0;
 function layout() { const l = String(CFG.layout || "list").toLowerCase(); return ["columns", "pages"].includes(l) ? l : "list"; }
 const HEAD = pg => `<div class="head"><div></div><div>Abfahrt</div><div>Nach</div><div class="pl">Gleis</div><div class="${pg ? "pg" : ""}">${pg || "Hinweis"}</div></div>`;
+// Position im Seiten-Layout (ohne Drehung), damit Zeilen-Messung auch bei gedrehtem Bildschirm stimmt
+function pos(el) { let x = 0, y = 0; for (let e = el; e; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x, y }; }
 function fill(colrows, items, from) {
   // so viele Zeilen ab "from" einfüllen, wie ganz Platz haben; gibt die Anzahl zurück
   colrows.innerHTML = items.slice(from).map((d, k) => rowHtml(d, from + k)).join("");
-  const limit = colrows.getBoundingClientRect().bottom;
+  const limit = pos(colrows).y + colrows.clientHeight;
   let n = 0;
-  [...colrows.children].forEach(r => { if (r.getBoundingClientRect().bottom > limit + 1) r.remove(); else n++; });
+  [...colrows.children].forEach(r => { if (pos(r).y + r.offsetHeight > limit + 1) r.remove(); else n++; });
   return n;
 }
 function renderBoardNow() {
@@ -494,14 +548,14 @@ async function animatedRender(root, isGone, render, opts = {}) {
       leaving.forEach(r => { r.style.visibility = "hidden"; });
     }
     const before = new Map();
-    if (anim && !opts.noMove) root.querySelectorAll(".row[data-k]").forEach(r => before.set(r.dataset.k, r.getBoundingClientRect()));
+    if (anim && !opts.noMove) root.querySelectorAll(".row[data-k]").forEach(r => before.set(r.dataset.k, pos(r)));
     render();
     if (!before.size) return;
     root.querySelectorAll(".row[data-k]").forEach(r => {
       const b = before.get(r.dataset.k);
       if (!b) { if (leaving.length) r.classList.add("enter"); return; }
-      const a = r.getBoundingClientRect();
-      const dx = b.left - a.left, dy = b.top - a.top;
+      const a = pos(r);
+      const dx = b.x - a.x, dy = b.y - a.y;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
       r.style.transition = "none";
       r.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -542,7 +596,7 @@ function busDest(to) {
 }
 function busUpcoming() {
   const now = Date.now() / 1000;
-  return (busData && busData.stationboard || []).filter(d => (d.stop.departureTimestamp + (d.stop.delay || 0) * 60) > now - 20);
+  return (busData && busData.stationboard || []).filter(d => (d.stop.departureTimestamp + (d.stop.delay || 0) * 60) > now - 20 && busPasses(d));
 }
 function busRow(d) {
   const s = d.stop, cxl = isCancelled(d);
@@ -551,7 +605,7 @@ function busRow(d) {
   return `<div class="row${cxl ? " cxl" : ""}" data-k="${esc(depKey(d))}">
     <div class="ln">${busLine(d)}</div>
     <div class="to">${esc(busDest(d.to))}</div>
-    <div class="t">${cxl ? `<span class="aus" style="background:var(--red);padding:0 .2em">Ausfall</span>` : hm(s.departureTimestamp) + dl}</div>
+    ${cxl ? `<div class="aus">Ausfall</div>` : `<div class="t">${hm(s.departureTimestamp)}</div><div class="bd">${dl}</div>`}
   </div>`;
 }
 function renderBusNow() {
@@ -560,8 +614,8 @@ function renderBusNow() {
   if (!busData) return;
   if (!list.length) { box.innerHTML = `<div class="empty">Keine Busabfahrten</div>`; return; }
   box.innerHTML = list.slice(0, 30).map(busRow).join("");
-  const limit = box.getBoundingClientRect().bottom;
-  [...box.children].forEach(r => { if (r.getBoundingClientRect().bottom > limit + 1) r.remove(); });
+  const limit = pos(box).y + box.clientHeight;
+  [...box.children].forEach(r => { if (pos(r).y + r.offsetHeight > limit + 1) r.remove(); });
 }
 function renderBus(opts) {
   if (!busOn()) return;
@@ -575,28 +629,15 @@ async function loadBus() {
   renderBus();
 }
 
-/* ---------------- Fusszeile ---------------- */
-const FUN = [
-  "Kein Zug wurde beim Bau dieser Tafel verpasst. Fast.",
-  "Pünktlicher als die Kaffeemaschine.",
-  "Läuft auf Python, Kaffee und Schweizer Präzision.",
-  "Bei Verspätung: Werkzeug aufräumen.",
-  "Wer das liest, hat noch Zeit bis zum Zug.",
-  "Karte hinhalten, Verbindung sehen, losrennen.",
-];
-let funI = Math.floor(Math.random() * FUN.length);
-function rotateFun() {
-  const el = $("#fun");
-  el.style.opacity = 0;
-  setTimeout(() => { el.textContent = FUN[funI++ % FUN.length]; el.style.opacity = 1; }, 600);
-}
 async function loadBoard() {
   try {
     boardData = await getJSON("/api/board");
-    $("#status").textContent = "Stand " + new Date().toLocaleTimeString("de-CH") + (CFG.demo ? " · DEMO" : "");
+    // oben rechts nur noch etwas zeigen, wenn es ein Problem gibt (oder im Demo-Modus)
+    const age = boardData._age || 0;
+    $("#status").textContent = age > 180 ? `Fahrplandaten ${Math.round(age / 60)} min alt, Verbindung zur API gestört` : (CFG.demo ? "DEMO" : "");
     if (boardData.station && boardData.station.name) $("#title").textContent = CFG.title || boardData.station.name;
   } catch (e) {
-    $("#status").textContent = "Keine Verbindung zur Fahrplan-API (" + e.message + ") – nächster Versuch läuft";
+    $("#status").textContent = "Keine Verbindung zum Fahrplan (" + e.message + "), nächster Versuch läuft";
   }
   updateStoerung();
   renderBoard();
@@ -797,6 +838,7 @@ function closeDetail() { detailUntil = 0; detailSeq++; $("#detail").classList.re
 document.addEventListener("click", e => {
   if ($("#detail").classList.contains("on")) { closeDetail(); return; }
   if ($("#mine").classList.contains("on")) { closeMine(); fetch("/api/clear", { method: "POST" }); return; }
+  if (e.target.closest("#gear, #reg, #split")) return;
   const r = e.target.closest(".row");
   if (r && shown[+r.dataset.i]) openDetail(shown[+r.dataset.i]);
 });
@@ -931,8 +973,12 @@ function toast(t, ms = 6000) {
   clearTimeout(el._t); el._t = setTimeout(() => el.style.display = "none", ms);
 }
 
-/* ---------------- Status vom Server (Handy / Scan) ---------------- */
+/* ---------------- Status vom Server (Kartenleser / Handy) ---------------- */
+// Der Kartenleser hängt am Server (server.py liest ihn direkt). Der Server schickt jeden Scan
+// sofort per Push (Server-Sent Events) an die Tafel. Fällt der Push aus, fragt die Tafel nach.
 function handleState(st) {
+  if (st.cfg !== undefined && cfgVer !== null && st.cfg !== cfgVer) reloadConfig();
+  if (st.cfg !== undefined) cfgVer = st.cfg;
   if (lastSeq === null) { lastSeq = st.seq; return; }
   if (st.seq !== lastSeq) {
     lastSeq = st.seq;
@@ -942,9 +988,7 @@ function handleState(st) {
     else { closeReg(); closeMine(); }
   }
 }
-// Push: der Server meldet einen Scan sofort (Server-Sent Events). Fällt die Verbindung aus,
-// fragt die Tafel wie früher regelmässig nach, bis der Push wieder steht.
-let pushOk = false;
+let pushOk = false, cfgVer = null;
 function startPush() {
   if (!window.EventSource) return;
   const es = new EventSource("/api/events");
@@ -953,7 +997,7 @@ function startPush() {
   es.onerror = () => { pushOk = false; };   // EventSource verbindet selbst neu
 }
 async function pollState() {
-  if (pushOk) return;
+  if (pushOk || PREVIEW) return;
   try { handleState(await getJSON("/api/state")); } catch (e) { }
 }
 
@@ -964,10 +1008,10 @@ function qrSvg(text) {
   const q = qrcode(0, "M"); q.addData(text); q.make();
   return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
 }
-function wifiEsc(v) { return String(v).replace(/([\\;,:"])/g, "\\$1"); }
+function wifiEsc(v) { return String(v).replace(/([\;,:"])/g, "\\$1"); }
 function openReg(r) {
   reg = r;
-  closeMine();
+  closeMine(); closeDetail();
   regUntil = Date.now() + (r.seconds || 600) * 1000;
   const p = r.prefill;
   $("#regTitle").textContent = p ? "Strecke ändern" : "Neue Karte: Strecke hinzufügen";
@@ -995,10 +1039,11 @@ function regTick() {
 }
 setInterval(regTick, 1000);
 
-/* ---------------- USB-Scanner (tippt wie eine Tastatur) ---------------- */
+/* ---------------- USB-Leser, der wie eine Tastatur tippt ---------------- */
 let buf = "", bufT = 0;
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { closeReg(); closeMine(); fetch("/api/clear", { method: "POST" }); return; }
+  if (e.key === "Escape") { closeReg(); closeMine(); closeDetail(); fetch("/api/clear", { method: "POST" }); return; }
+  if (CFG.card_reader === false) return;
   const now = Date.now();
   if (now - bufT > 300) buf = "";
   bufT = now;
@@ -1010,28 +1055,145 @@ document.addEventListener("keydown", e => {
   if (e.key.length === 1) buf += e.key;
 });
 
+/* ---------------- Filter ---------------- */
+function words(t) { return String(t || "").split(/[,;\n]/).map(x => x.trim().toLowerCase()).filter(Boolean); }
+function kindOf(d) {
+  const c = String(d.category || "").toUpperCase();
+  if (FERN.test(c)) return "fern";
+  if (/^(S|SN)\d*$/.test(c)) return "sbahn";
+  return "regio";
+}
+function passes(d) {
+  const f = CFG.filter || {};
+  if (!BUS.test(d.category || "")) {
+    const k = kindOf(d);
+    if (k === "fern" && f.fern === false) return false;
+    if (k === "regio" && f.regio === false) return false;
+    if (k === "sbahn" && f.sbahn === false) return false;
+  }
+  if (f.hideCancelled && isCancelled(d)) return false;
+  const names = [d.to].concat((d.passList || []).map(x => x.station && x.station.name)).filter(Boolean).map(x => x.toLowerCase());
+  const inc = words(f.include), exc = words(f.exclude);
+  if (inc.length && !inc.some(w => names.some(n => n.includes(w)))) return false;
+  if (exc.length && exc.some(w => String(d.to || "").toLowerCase().includes(w))) return false;
+  const pls = words(f.platforms);
+  if (pls.length) { const p = plat(d.stop).text.toLowerCase().replace(/[a-z]$/, ""); if (!pls.includes(p) && !pls.includes(plat(d.stop).text.toLowerCase())) return false; }
+  return true;
+}
+function busPasses(d) {
+  const ls = words(CFG.bus_lines);
+  if (!ls.length) return true;
+  return ls.includes(String(d.number || "").toLowerCase());
+}
+
+/* ---------------- Ansicht: Textgrösse, Hoch-/Querformat ---------------- */
+const PREVIEW = new URLSearchParams(location.search).has("preview");
+if (PREVIEW) document.documentElement.classList.add("preview");
+function applyView() {
+  let o = String(CFG.orientation || "auto");
+  // Vorschau in den Einstellungen: gedrehte Bildschirme aufrecht zeigen
+  if (PREVIEW && o.startsWith("rot")) o = "portrait";
+  const html = document.documentElement;
+  html.classList.remove("rot90", "rot270", "portrait");
+  if (o === "rot90" || o === "rot270") html.classList.add(o);
+  const w = (o === "rot90" || o === "rot270") ? innerHeight : innerWidth;
+  const h = (o === "rot90" || o === "rot270") ? innerWidth : innerHeight;
+  const portrait = o === "portrait" || ((o === "auto" || o.startsWith("rot")) && h > w);
+  html.classList.toggle("portrait", portrait);
+  // In gedrehter Ansicht vw/vh selbst ausrechnen: --vw / --vh in px
+  html.style.setProperty("--W", w + "px");
+  html.style.setProperty("--H", h + "px");
+  const scale = Math.max(50, Math.min(200, +CFG.textScale || 100)) / 100;
+  html.style.setProperty("--ts", scale);
+}
+
+
+/* ---------------- Trennbalken verschieben (pro Bildschirm gespeichert) ---------------- */
+function applyBusSize() {
+  const v = +CFG.bus_size || 0;
+  $("#board").classList.toggle("sized", v > 0);
+  if (v > 0) $("#board").style.setProperty("--bus-size", v + "%");
+}
+// Bildschirm-Koordinaten in Seiten-Koordinaten umrechnen (bei gedrehter Anzeige nötig)
+function logical(e) {
+  const o = document.documentElement;
+  if (o.classList.contains("rot90")) return { x: e.clientY, y: innerWidth - e.clientX };
+  if (o.classList.contains("rot270")) return { x: innerHeight - e.clientY, y: e.clientX };
+  return { x: e.clientX, y: e.clientY };
+}
+(function splitter() {
+  const sp = $("#split");
+  let dragging = false;
+  const move = e => {
+    if (!dragging) return;
+    const b = $("#board"), p = pos(b), q = logical(e);
+    const portrait = document.documentElement.classList.contains("portrait");
+    const frac = portrait ? (p.y + b.offsetHeight - q.y) / b.offsetHeight : (p.x + b.offsetWidth - q.x) / b.offsetWidth;
+    CFG.bus_size = Math.round(Math.max(12, Math.min(65, frac * 100)) * 10) / 10;
+    applyBusSize();
+    renderBoardNow(); renderBusNow();
+  };
+  const end = () => {
+    if (!dragging) return;
+    dragging = false; sp.classList.remove("drag");
+    saveSetting({ bus_size: CFG.bus_size });
+    renderBoard({ instant: true }); renderBus({ instant: true });
+  };
+  sp.addEventListener("pointerdown", e => { if (PREVIEW) return; dragging = true; sp.classList.add("drag"); sp.setPointerCapture(e.pointerId); e.preventDefault(); });
+  sp.addEventListener("pointermove", move);
+  sp.addEventListener("pointerup", end);
+  sp.addEventListener("pointercancel", end);
+  sp.addEventListener("click", e => e.stopPropagation());
+  sp.addEventListener("dblclick", e => { e.stopPropagation(); CFG.bus_size = 0; saveSetting({ bus_size: 0 }); applyBusSize(); renderBoard({ instant: true }); renderBus({ instant: true }); });
+})();
+
+/* ---------------- Einstellungen vom Server ---------------- */
+// Die Einstellungen (Seite /einstellungen) liegen auf dem Server. Ändert jemand etwas,
+// meldet der Server das per Push und die Tafel übernimmt es sofort, ohne neu zu laden.
+function saveSetting(values) {
+  if (PREVIEW) return;
+  fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values, from: "board" }) }).catch(() => { });
+}
+const URLP = new URLSearchParams(location.search);
+async function loadConfig() {
+  try { CFG = Object.assign({ glance_seconds: 15 }, await getJSON("/api/config")); } catch (e) { }
+  // zum Ausprobieren: ?layout=columns, ?anim=off, ?bus=0
+  if (URLP.get("layout")) CFG.layout = URLP.get("layout");
+  if (URLP.get("anim")) CFG.departure_animation = URLP.get("anim");
+  applyView();
+  applyBusSize();
+  $("#title").textContent = CFG.title || (boardData && boardData.station && boardData.station.name) || CFG.station || "Abfahrt";
+  document.body.classList.toggle("nobus", !busOn());
+  document.body.classList.toggle("colsmode", layout() === "columns");
+  $("#busTitle").textContent = CFG.bus_title || CFG.bus_station || "";
+  $("#busHead").textContent = (CFG.bus_types || ["bus"]).includes("tram") && !(CFG.bus_types || []).includes("bus") ? "Tram" : "Bus";
+  $("#foot").hidden = CFG.footer === false;
+  $("#ver").textContent = CFG.version ? "v" + CFG.version : "";
+  $("#cardhint").hidden = !CFG.card_hint;
+  $("#cardhintText").innerHTML = esc(CFG.card_hint || "").replace(/→\s*(.+)$/, "→ <b>$1</b>");
+}
+async function reloadConfig() {
+  await loadConfig();
+  loadBoard(); loadBus();
+}
+
 /* ---------------- Start ---------------- */
 (async function start() {
-  try { CFG = Object.assign(CFG, await getJSON("/api/config")); } catch (e) { }
-  if (CFG.title) $("#title").textContent = CFG.title;
-  const lp = new URLSearchParams(location.search).get("layout");
-  if (lp) CFG.layout = lp;
-  setInterval(() => { if (layout() === "pages") { page++; renderBoard({ noMove: true }); } }, Math.max(4, +CFG.page_seconds || 10) * 1000);
-  const ap = new URLSearchParams(location.search).get("anim");
-  if (ap) CFG.departure_animation = ap;
-  if (!busOn()) document.body.classList.add("nobus");
-  if (layout() === "columns") document.body.classList.add("colsmode");
-  if (CFG.bus_title || CFG.bus_station) $("#busTitle").textContent = CFG.bus_title || CFG.bus_station;
-  if (CFG.footer === false) $("#foot").hidden = true;
-  rotateFun(); setInterval(rotateFun, 20000);
+  if (!PREVIEW) curT = setTimeout(() => document.body.classList.add("nocursor"), 6000);
+  else document.body.classList.add("nocursor");
   tickClock(); setInterval(tickClock, 1000);
   requestAnimationFrame(analog);
-  await loadBoard(); setInterval(loadBoard, 30000);
+  // Konfiguration und Fahrplan gleichzeitig laden: der Server hat den Fahrplan meist schon im Speicher
+  const board = getJSON("/api/board").catch(() => null);
+  await loadConfig();
+  boardData = await board || boardData;
+  loadBoard(); setInterval(loadBoard, 15000);
   setInterval(renderBoard, 5000);
-  loadBus(); setInterval(loadBus, 30000);
+  loadBus(); setInterval(loadBus, 15000);
   setInterval(renderBus, 5000);
-  pollState(); startPush(); setInterval(pollState, 1500);
-  window.addEventListener("resize", () => { renderBoard({ instant: true }); renderBus({ instant: true }); });
+  setInterval(() => { if (layout() === "pages") { page++; renderBoard({ noMove: true }); } }, Math.max(4, +CFG.page_seconds || 10) * 1000);
+  if (!PREVIEW) { pollState(); startPush(); setInterval(pollState, 1500); }
+  window.addEventListener("resize", () => { applyView(); renderBoard({ instant: true }); renderBus({ instant: true }); });
 })();
 </script>
 </body>
