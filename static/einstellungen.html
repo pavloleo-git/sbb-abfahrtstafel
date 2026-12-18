@@ -210,6 +210,8 @@
       die Tafel zeigt dann einen QR-Code fürs Handy. Oder hier direkt eintragen.</p>
     <div class="row"><span class="lbl">NFC-Leser (USB)</span><div><span class="reader" id="readerState"><i></i><span>…</span></span>
       <label class="switch" style="margin-top:6px"><input type="checkbox" data-k="nfc_reader"> ACR122U &amp; Co. direkt im Server lesen <small style="display:inline">(wirkt nach Neustart)</small></label></div></div>
+    <div class="row"><span class="lbl">Handy-QR-Code</span><div><span class="reader" id="tunnelState"><i></i><span>…</span></span>
+      <small id="tunnelUrl" style="display:block;word-break:break-all"></small></div></div>
     <div class="row"><span class="lbl">Tastatur-Leser</span><label class="switch"><input type="checkbox" data-k="card_reader"> Leser, der die Nummer wie eine Tastatur tippt</label></div>
     <div id="cardList"></div>
     <div class="btns" style="margin-top:12px"><button type="button" id="cardNew">+ Karte hinzufügen</button></div>
@@ -536,6 +538,11 @@ async function reload() {
   const on = rd.state === "aktiv" && rd.reader;
   $("#readerState").classList.toggle("on", !!on);
   $("#readerState span").textContent = on ? "verbunden: " + rd.reader : rd.state === "aktiv" ? "kein Leser eingesteckt" : (rd.state || "unbekannt");
+  const tn = INFO.tunnel || {};
+  $("#tunnelState").classList.toggle("on", !!tn.url);
+  $("#tunnelState span").textContent = tn.url ? "geht von überall (auch mobile Daten)"
+    : "nur im gleichen Netz" + (tn.state && tn.state !== "aus" ? " · Tunnel: " + tn.state : "");
+  $("#tunnelUrl").textContent = "Adresse im QR-Code: " + (INFO.base_url || "");
   keyInfo();
   bindFields();
   stationField($("#station"), "station", "stationId", $("#stationInfo"));

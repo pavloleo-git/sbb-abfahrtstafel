@@ -1017,7 +1017,9 @@ function openReg(r) {
   $("#regTitle").textContent = p ? "Strecke ändern" : "Neue Karte: Strecke hinzufügen";
   $("#regSub").textContent = p ? `Aktuell: ${p.from} → ${p.to}. Scanne den Code mit dem Handy, um die Strecke zu ändern.`
     : "Scanne den Code mit der Handy-Kamera und trage deine Strecke ein. Danach genügt es, die Karte hinzuhalten.";
-  const w = CFG.wifi && CFG.wifi.ssid ? CFG.wifi : null;
+  // Tunnel aktiv: Formular geht auch mit mobilen Daten, der WLAN-Schritt ist dann unnötig
+  const w = CFG.wifi && CFG.wifi.ssid && !r.public ? CFG.wifi : null;
+  if (r.public) $("#regSub").textContent += " Geht auch ohne WLAN, mit mobilen Daten.";
   $("#regWifiStep").hidden = !w;
   $("#regNum").textContent = w ? "2" : "1";
   if (w) {

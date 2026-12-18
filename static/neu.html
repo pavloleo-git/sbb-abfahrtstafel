@@ -103,7 +103,7 @@ function attachSuggest(input) {
     if (v.length < 2) { closeSugg(); return; }
     suggT = setTimeout(async () => {
       try {
-        const d = await getJSON("/api/locations?query=" + encodeURIComponent(v));
+        const d = await getJSON("/api/locations?query=" + encodeURIComponent(v) + "&token=" + encodeURIComponent(token));
         const names = (d.stations || []).map(s => s.name).filter(Boolean).slice(0, 6);
         closeSugg();
         if (!names.length || document.activeElement !== input) return;
@@ -160,7 +160,7 @@ function badge(j) {
 function occ(l) { if (!l) return ""; return `<span class="occ" title="Auslastung">${"●".repeat(l)}${"○".repeat(3 - l)}</span>`; }
 function dur(d) { const m = String(d || "").match(/(\d+)d(\d+):(\d+)/); if (!m) return ""; const h = +m[1] * 24 + +m[2]; return (h ? h + " h " : "") + +m[3] + " min"; }
 async function preview() {
-  const q = new URLSearchParams({ from: $("#from").value.trim(), to: $("#to").value.trim(), limit: 4 });
+  const q = new URLSearchParams({ from: $("#from").value.trim(), to: $("#to").value.trim(), limit: 4, token });
   vias().forEach(v => q.append("via", v));
   const key = q.toString();
   if (key === prevKey) return;

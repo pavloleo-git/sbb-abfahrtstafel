@@ -2,6 +2,7 @@
   "station": "Winterthur",
   "port": 8080,
   "public_url": "",
+  "tunnel": "auto",
   "hotspot": { "ssid": "", "password": "" },
   "settings_pin": "",
   "prefetch_minutes": 5,

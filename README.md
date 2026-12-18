@@ -39,6 +39,8 @@ Tafel: <http://127.0.0.1:8080>, Einstellungen: <http://127.0.0.1:8080/einstellun
 
 ## Auf dem Raspberry Pi
 
+Schritt-für-Schritt-Anleitung mit Kartenleser und Handy-QR ohne gleiches WLAN: **[RASPBERRY.md](RASPBERRY.md)**.
+
 **Einmalig einrichten** (in den Ordner `~/abfahrtstafel` klonen, weil die Setup-Skripte diesen Pfad erwarten):
 
 ```bash

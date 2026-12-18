@@ -36,8 +36,9 @@ Registrierte Karten stehen in `cards.json` auf dem Tafel-Computer. Bearbeiten un
 
 #### Wie kommt das Handy zum Pi?
 
-Das Handy muss den Pi im Netzwerk erreichen. Zwei Möglichkeiten:
+Das Handy muss das Formular auf dem Pi erreichen. Drei Möglichkeiten:
 
+0. **Von überall (empfohlen, ab v2.1):** Ist `cloudflared` installiert (macht `setup/install.sh` auf dem Pi), öffnet der Server einen Cloudflare-Tunnel. Der QR-Code zeigt dann eine `https://….trycloudflare.com`-Adresse, die auch mit mobilen Daten geht. Von aussen ist nur das Formular mit gültigem Code erreichbar. Details in [RASPBERRY.md](RASPBERRY.md).
 1. **Werkstatt-WLAN:** Der Pi ist im gleichen WLAN wie die Handys. Nichts weiter zu tun, die Tafel ermittelt ihre Adresse selbst. Bei Problemen in `config.json` `"public_url": "http://192.168.x.y:8080"` setzen.
 2. **Eigener Hotspot vom Pi (wenn es kein WLAN gibt oder Gäste nicht hinein dürfen):** Der Pi hängt per LAN-Kabel am Internet und spannt ein eigenes WLAN auf.
    - Auf dem Pi: `bash ~/abfahrtstafel/setup/hotspot.sh Werkstatt-Tafel einPasswort123`
@@ -91,6 +92,8 @@ Der Code enthält die Strecke selbst, deshalb muss nichts auf der Tafel eingetra
 
 ## Installation auf dem Raspberry Pi
 
+Ausführlich, Schritt für Schritt: **[RASPBERRY.md](RASPBERRY.md)**. Kurz:
+
 1. Mit dem «Raspberry Pi Imager» **Raspberry Pi OS (mit Desktop)** auf die SD-Karte schreiben. Dort Hostname `tafel`, WLAN und Benutzer setzen.
 2. Den Ordner `abfahrtstafel` in den Home-Ordner kopieren (USB-Stick oder `scp -r abfahrtstafel tafel.local:`).
 3. Im Terminal auf dem Pi: `bash ~/abfahrtstafel/setup/install.sh`
@@ -140,7 +143,7 @@ Alles Wichtige stellt man auf der Seite **`/einstellungen`** ein (Zahnrad unten 
 
 Gespeichert wird in `settings.json` neben `server.py` (nicht im Git, bleibt bei `git pull` erhalten).
 
-**Nur in `config.json`** (selten nötig): `port`, `public_url` (Adresse für den Handy-QR-Code, falls die automatische nicht stimmt), `hotspot`, `prefetch_minutes` / `prefetch_hours` (Vorladen der Karten-Verbindungen), `quick_destinations` (Knöpfe im Handy-Formular) und `settings_pin`: Ist hier eine PIN gesetzt, fragt die Einstellungsseite einmal danach. Sinnvoll, wenn die Tafel in einem offenen Netz hängt.
+**Nur in `config.json`** (selten nötig): `port`, `public_url` (Adresse für den Handy-QR-Code, falls die automatische nicht stimmt), `tunnel` (`auto`/`off`, Handy-QR über Cloudflare), `hotspot`, `prefetch_minutes` / `prefetch_hours` (Vorladen der Karten-Verbindungen), `quick_destinations` (Knöpfe im Handy-Formular) und `settings_pin`: Ist hier eine PIN gesetzt, fragt die Einstellungsseite einmal danach. Sinnvoll, wenn die Tafel in einem offenen Netz hängt.
 
 Zum Ausprobieren ohne etwas zu speichern: `?layout=columns`, `?layout=pages`, `?anim=off`, `?bus=0` an die Adresse der Tafel hängen.
 
