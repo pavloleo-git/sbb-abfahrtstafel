@@ -6,7 +6,7 @@ Start:          Windows: Doppelklick auf start.bat     Pi: läuft als Dienst (se
 Tafel:          http://<rechner>:8080/
 Einstellungen:  http://<rechner>:8080/einstellungen   (auch vom Handy)
 Kartenleser:    ein USB-NFC-Leser (ACR122U) wird automatisch erkannt, wenn pyscard installiert ist.
-Handy-QR:       ist «cloudflared» installiert, startet der Server einen Tunnel. Der QR-Code zeigt dann eine
+Handy-QR:       der Server startet einen Cloudflare-Tunnel (cloudflared lädt er beim ersten Start selbst). Der QR-Code zeigt dann eine
                 https-Adresse, die auch mit mobilen Daten geht (Handy muss nicht im gleichen WLAN sein).
 """
 import gzip
@@ -31,7 +31,7 @@ CONFIG_PATH = os.path.join(BASE, "config.json")
 CARDS_PATH = os.path.join(BASE, "cards.json")  # an der Tafel registrierte Karten
 SETTINGS_PATH = os.path.join(BASE, "settings.json")  # was auf /einstellungen geändert wurde (nicht im Git)
 DEMO = "--demo" in sys.argv
-VERSION = "2.1"
+VERSION = "2.2"
 API = "https://transport.opendata.ch/v1/"
 FORMATION_API = "https://api.opentransportdata.swiss/formation/v1/formations_stop_based"
 
@@ -70,7 +70,7 @@ DEFAULTS = {
                            "Wil SG", "Effretikon"],
     "prefetch_minutes": 5, "prefetch_hours": [6, 20],
     "port": 8080, "public_url": "", "hotspot": {"ssid": "", "password": ""},
-    "tunnel": "auto",  # auto = Tunnel starten, wenn cloudflared installiert ist; off = nie
+    "tunnel": "auto",  # auto = Tunnel starten (cloudflared wird bei Bedarf heruntergeladen); off = nie
     "settings_pin": "",  # optional: PIN für die Einstellungsseite
     "cards": {},
 }
@@ -697,7 +697,7 @@ def handle_scan(code, source="Leser"):
     return {"ok": False, "unknown": code}
 
 
-TUNNEL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+TUNNEL_RE = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com(?![\w/.-])")
 
 
 def find_cloudflared():
@@ -716,15 +716,57 @@ def start_tunnel():
     if mode in ("off", "aus", "false", "0", "no") or DEMO and mode == "auto":
         _tunnel["state"] = "aus"
         return
-    exe = find_cloudflared()
-    if not exe:
-        _tunnel["state"] = "cloudflared nicht installiert"
-        if mode != "auto":
-            print("Tunnel: cloudflared nicht gefunden. Pi: bash setup/install.sh")
-        return
+    port = int(cfg().get("port", 8080))
     import atexit
     atexit.register(lambda: _tunnel["proc"] and _tunnel["proc"].poll() is None and _tunnel["proc"].terminate())
-    threading.Thread(target=_tunnel_loop, args=(exe, int(cfg().get("port", 8080))), daemon=True, name="tunnel").start()
+
+    def run():
+        exe = find_cloudflared() or download_cloudflared()
+        if not exe:
+            return
+        _tunnel_loop(exe, port)
+    threading.Thread(target=run, daemon=True, name="tunnel").start()
+
+
+CLOUDFLARED_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/"
+
+
+def download_cloudflared():
+    """cloudflared fehlt: einmalig neben server.py herunterladen (Windows und Linux), damit Start genügt."""
+    import platform
+    mach = platform.machine().lower()
+    arch = {"amd64": "amd64", "x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64",
+            "armv7l": "arm", "armv6l": "arm", "x86": "386", "i386": "386", "i686": "386"}.get(mach)
+    if os.name == "nt":
+        name, target = f"cloudflared-windows-{arch or 'amd64'}.exe", os.path.join(BASE, "cloudflared.exe")
+    elif sys.platform.startswith("linux") and arch:
+        name, target = f"cloudflared-linux-{arch}", os.path.join(BASE, "cloudflared")
+    else:
+        _tunnel["state"] = "cloudflared nicht installiert"
+        return None
+    _tunnel["state"] = "lädt cloudflared herunter …"
+    log(f"[Tunnel] cloudflared fehlt, lade {name} herunter (einmalig, ca. 40 MB) …")
+    part = target + ".part"
+    try:
+        req = urllib.request.Request(CLOUDFLARED_URL + name, headers={"User-Agent": "werkstatt-tafel/" + VERSION})
+        with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        if os.path.getsize(part) < 5_000_000:
+            raise OSError("Datei zu klein, Download unvollständig")
+        os.replace(part, target)
+        if os.name != "nt":
+            os.chmod(target, 0o755)
+        log("[Tunnel] cloudflared heruntergeladen.")
+        return target
+    except Exception as e:
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+        _tunnel["state"] = "cloudflared-Download fehlgeschlagen"
+        log(f"[Tunnel] Download fehlgeschlagen ({e}). QR-Code geht dann nur im gleichen WLAN. "
+            "Neuer Versuch beim nächsten Start.")
+        return None
 
 
 def _tunnel_loop(exe, port):
@@ -737,13 +779,16 @@ def _tunnel_loop(exe, port):
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             _tunnel["proc"] = proc
+            last = ""
             for line in proc.stdout:
+                if line.strip():
+                    last = line.strip()
                 m = TUNNEL_RE.search(line)
                 if m and not _tunnel["url"]:
                     _tunnel.update(url=m.group(0), state="aktiv")
                     log(f"[Tunnel] Handy-Formular von überall erreichbar: {m.group(0)}")
             proc.wait()
-            log(f"[Tunnel] beendet (Code {proc.returncode}), neuer Versuch in {wait} s")
+            log(f"[Tunnel] beendet (Code {proc.returncode}): {last[-200:]} · neuer Versuch in {wait} s")
         except OSError as e:
             log("[Tunnel] konnte nicht starten:", e)
         _tunnel.update(url="", state="getrennt, neuer Versuch …")

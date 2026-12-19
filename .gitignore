@@ -23,3 +23,8 @@ Thumbs.db
 
 # API-Key für Zugformation (bleibt nur lokal)
 formation_key.txt
+
+# cloudflared (lädt der Server beim ersten Start selbst herunter)
+cloudflared
+cloudflared.exe
+cloudflared*.part

@@ -93,12 +93,12 @@ Jetzt startet der Server einen **Cloudflare-Tunnel** (gratis, ohne Konto, ohne P
   Tafel, Einstellungen und Kartenliste sind von aussen gesperrt.
 - Die Adresse ändert sich bei jedem Neustart. Das macht nichts, der QR-Code wird bei jedem Scan neu erzeugt.
 
-Steuern in `config.json` mit `"tunnel"`: `"auto"` (Standard: an, wenn cloudflared installiert ist) oder `"off"`.
+Steuern in `config.json` mit `"tunnel"`: `"auto"` (Standard: an, cloudflared wird bei Bedarf geladen) oder `"off"`.
 Ist `public_url` gesetzt, gewinnt diese. Klappt der Tunnel nicht (kein Internet), fällt die Tafel auf die
 WLAN-Adresse bzw. den Hotspot zurück.
 
-Auf Windows geht das auch: `cloudflared.exe` von <https://github.com/cloudflare/cloudflared/releases>
-herunterladen, in `cloudflared.exe` umbenennen und neben `server.py` legen.
+Auf Windows geht das genauso, ohne etwas zu installieren: Fehlt cloudflared, lädt der Server es beim ersten
+Start selbst von GitHub herunter (`cloudflared.exe` neben `server.py`, ca. 40 MB, ist im `.gitignore`).
 
 ## Neuen Stand holen
 

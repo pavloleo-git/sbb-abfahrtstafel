@@ -38,7 +38,7 @@ Registrierte Karten stehen in `cards.json` auf dem Tafel-Computer. Bearbeiten un
 
 Das Handy muss das Formular auf dem Pi erreichen. Drei Möglichkeiten:
 
-0. **Von überall (empfohlen, ab v2.1):** Ist `cloudflared` installiert (macht `setup/install.sh` auf dem Pi), öffnet der Server einen Cloudflare-Tunnel. Der QR-Code zeigt dann eine `https://….trycloudflare.com`-Adresse, die auch mit mobilen Daten geht. Von aussen ist nur das Formular mit gültigem Code erreichbar. Details in [RASPBERRY.md](RASPBERRY.md).
+0. **Von überall (Standard, ab v2.1):** Der Server öffnet einen Cloudflare-Tunnel. Das nötige Programm `cloudflared` lädt er beim ersten Start selbst herunter (Windows und Pi), es ist nichts zu installieren. Der QR-Code zeigt dann eine `https://….trycloudflare.com`-Adresse, die auch mit mobilen Daten geht. Von aussen ist nur das Formular mit gültigem Code erreichbar. Details in [RASPBERRY.md](RASPBERRY.md).
 1. **Werkstatt-WLAN:** Der Pi ist im gleichen WLAN wie die Handys. Nichts weiter zu tun, die Tafel ermittelt ihre Adresse selbst. Bei Problemen in `config.json` `"public_url": "http://192.168.x.y:8080"` setzen.
 2. **Eigener Hotspot vom Pi (wenn es kein WLAN gibt oder Gäste nicht hinein dürfen):** Der Pi hängt per LAN-Kabel am Internet und spannt ein eigenes WLAN auf.
    - Auf dem Pi: `bash ~/abfahrtstafel/setup/hotspot.sh Werkstatt-Tafel einPasswort123`
