@@ -7,6 +7,7 @@ Wants=network-online.target
 User=pi
 WorkingDirectory=/home/pi/abfahrtstafel
 ExecStart=/usr/bin/python3 /home/pi/abfahrtstafel/server.py
+Environment=PYTHONUNBUFFERED=1
 Restart=always
 RestartSec=5
 

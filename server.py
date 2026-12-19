@@ -6,13 +6,18 @@ Start:          Windows: Doppelklick auf start.bat     Pi: läuft als Dienst (se
 Tafel:          http://<rechner>:8080/
 Einstellungen:  http://<rechner>:8080/einstellungen   (auch vom Handy)
 Kartenleser:    ein USB-NFC-Leser (ACR122U) wird automatisch erkannt, wenn pyscard installiert ist.
+Handy-QR:       der Server startet einen Cloudflare-Tunnel (cloudflared lädt er beim ersten Start selbst). Der QR-Code zeigt dann eine
+                https-Adresse, die auch mit mobilen Daten geht (Handy muss nicht im gleichen WLAN sein).
 """
 import gzip
 import json
 import os
 import random
+import re
 import secrets
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -26,7 +31,7 @@ CONFIG_PATH = os.path.join(BASE, "config.json")
 CARDS_PATH = os.path.join(BASE, "cards.json")  # an der Tafel registrierte Karten
 SETTINGS_PATH = os.path.join(BASE, "settings.json")  # was auf /einstellungen geändert wurde (nicht im Git)
 DEMO = "--demo" in sys.argv
-VERSION = "2.0"
+VERSION = "2.2"
 API = "https://transport.opendata.ch/v1/"
 FORMATION_API = "https://api.opentransportdata.swiss/formation/v1/formations_stop_based"
 
@@ -43,6 +48,7 @@ _board_seen = {"t": 0.0}  # wann zuletzt eine Tafel verbunden war (Vorladen nur,
 _last_scan = {"code": None, "t": 0.0}
 _tokens = {}  # Registrier-Link-Token -> {"code", "prefill", "exp"}
 TOKEN_SECONDS = 600
+_tunnel = {"url": "", "state": "aus", "proc": None}  # Cloudflare-Tunnel: öffentliche https-Adresse für den Handy-QR-Code
 
 
 # Alle Einstellungen mit Standardwerten. Reihenfolge beim Lesen:
@@ -64,11 +70,12 @@ DEFAULTS = {
                            "Wil SG", "Effretikon"],
     "prefetch_minutes": 5, "prefetch_hours": [6, 20],
     "port": 8080, "public_url": "", "hotspot": {"ssid": "", "password": ""},
+    "tunnel": "auto",  # auto = Tunnel starten (cloudflared wird bei Bedarf heruntergeladen); off = nie
     "settings_pin": "",  # optional: PIN für die Einstellungsseite
     "cards": {},
 }
 # Diese Werte darf die Einstellungsseite ändern (Rest nur in config.json)
-EDITABLE = set(DEFAULTS) - {"port", "public_url", "hotspot", "settings_pin", "cards", "prefetch_hours"}
+EDITABLE = set(DEFAULTS) - {"port", "public_url", "hotspot", "tunnel", "settings_pin", "cards", "prefetch_hours"}
 _cfg_cache = {"key": None, "data": None}
 
 
@@ -612,6 +619,8 @@ def base_url():
     port = int(c.get("port", 8080))
     if c.get("public_url"):
         return c["public_url"].rstrip("/")
+    if _tunnel["url"]:
+        return _tunnel["url"]  # geht von überall, auch mit mobilen Daten
     if (c.get("hotspot") or {}).get("ssid"):
         return f"http://10.42.0.1:{port}"  # Standard-Adresse des Pi-Hotspots (NetworkManager)
     try:
@@ -632,8 +641,9 @@ def start_register(code, prefill):
             del _tokens[t]
         _tokens[token] = {"code": code, "prefill": prefill, "exp": now + TOKEN_SECONDS}
         _state["seq"] += 1
-        _state["register"] = {"code": code, "prefill": prefill, "url": base_url() + "/neu/" + token,
-                              "seconds": TOKEN_SECONDS}
+        url = base_url()
+        _state["register"] = {"code": code, "prefill": prefill, "url": url + "/neu/" + token,
+                              "seconds": TOKEN_SECONDS, "public": url.startswith("https://")}
         _changed.notify_all()
 
 
@@ -685,6 +695,107 @@ def handle_scan(code, source="Leser"):
             _state["unknown"] = code
             _changed.notify_all()
     return {"ok": False, "unknown": code}
+
+
+TUNNEL_RE = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com(?![\w/.-])")
+
+
+def find_cloudflared():
+    for name in ("cloudflared", "cloudflared.exe"):
+        local = os.path.join(BASE, name)
+        if os.path.isfile(local):
+            return local
+    return shutil.which("cloudflared")
+
+
+def start_tunnel():
+    """Cloudflare «Quick Tunnel»: gratis, ohne Konto, nur ausgehende Verbindung (kein Port im Router öffnen).
+    Die Adresse (https://….trycloudflare.com) ändert sich bei jedem Start. Das macht nichts, weil der
+    QR-Code bei jedem Scan neu erzeugt wird. Über den Tunnel ist nur das Handy-Formular erreichbar."""
+    mode = str(cfg().get("tunnel", "auto")).lower()
+    if mode in ("off", "aus", "false", "0", "no") or DEMO and mode == "auto":
+        _tunnel["state"] = "aus"
+        return
+    port = int(cfg().get("port", 8080))
+    import atexit
+    atexit.register(lambda: _tunnel["proc"] and _tunnel["proc"].poll() is None and _tunnel["proc"].terminate())
+
+    def run():
+        exe = find_cloudflared() or download_cloudflared()
+        if not exe:
+            return
+        _tunnel_loop(exe, port)
+    threading.Thread(target=run, daemon=True, name="tunnel").start()
+
+
+CLOUDFLARED_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/"
+
+
+def download_cloudflared():
+    """cloudflared fehlt: einmalig neben server.py herunterladen (Windows und Linux), damit Start genügt."""
+    import platform
+    mach = platform.machine().lower()
+    arch = {"amd64": "amd64", "x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64",
+            "armv7l": "arm", "armv6l": "arm", "x86": "386", "i386": "386", "i686": "386"}.get(mach)
+    if os.name == "nt":
+        name, target = f"cloudflared-windows-{arch or 'amd64'}.exe", os.path.join(BASE, "cloudflared.exe")
+    elif sys.platform.startswith("linux") and arch:
+        name, target = f"cloudflared-linux-{arch}", os.path.join(BASE, "cloudflared")
+    else:
+        _tunnel["state"] = "cloudflared nicht installiert"
+        return None
+    _tunnel["state"] = "lädt cloudflared herunter …"
+    log(f"[Tunnel] cloudflared fehlt, lade {name} herunter (einmalig, ca. 40 MB) …")
+    part = target + ".part"
+    try:
+        req = urllib.request.Request(CLOUDFLARED_URL + name, headers={"User-Agent": "werkstatt-tafel/" + VERSION})
+        with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        if os.path.getsize(part) < 5_000_000:
+            raise OSError("Datei zu klein, Download unvollständig")
+        os.replace(part, target)
+        if os.name != "nt":
+            os.chmod(target, 0o755)
+        log("[Tunnel] cloudflared heruntergeladen.")
+        return target
+    except Exception as e:
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+        _tunnel["state"] = "cloudflared-Download fehlgeschlagen"
+        log(f"[Tunnel] Download fehlgeschlagen ({e}). QR-Code geht dann nur im gleichen WLAN. "
+            "Neuer Versuch beim nächsten Start.")
+        return None
+
+
+def _tunnel_loop(exe, port):
+    wait = 5
+    while True:
+        _tunnel["state"] = "startet …"
+        t0 = time.time()
+        try:
+            proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            _tunnel["proc"] = proc
+            last = ""
+            for line in proc.stdout:
+                if line.strip():
+                    last = line.strip()
+                m = TUNNEL_RE.search(line)
+                if m and not _tunnel["url"]:
+                    _tunnel.update(url=m.group(0), state="aktiv")
+                    log(f"[Tunnel] Handy-Formular von überall erreichbar: {m.group(0)}")
+            proc.wait()
+            log(f"[Tunnel] beendet (Code {proc.returncode}): {last[-200:]} · neuer Versuch in {wait} s")
+        except OSError as e:
+            log("[Tunnel] konnte nicht starten:", e)
+        _tunnel.update(url="", state="getrennt, neuer Versuch …")
+        if time.time() - t0 > 300:
+            wait = 5
+        time.sleep(wait)
+        wait = min(wait * 2, 300)
 
 
 def start_nfc():
@@ -913,10 +1024,28 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return {}
 
+    def via_tunnel(self):
+        """Anfrage kam über den Cloudflare-Tunnel (also aus dem Internet)? Cloudflare setzt diese Header immer."""
+        return bool(self.headers.get("Cf-Ray") or self.headers.get("Cf-Connecting-Ip"))
+
+    def public_allowed(self, method, p, token):
+        """Aus dem Internet geht nur das Handy-Formular, und nur mit einem gültigen QR-Token."""
+        t = _tokens.get(token or "")
+        valid = bool(t and t["exp"] >= time.time())
+        if method == "GET":
+            if p.startswith("/neu/"):
+                return True  # die Seite selbst; sie zeigt «abgelaufen», wenn das Token nicht stimmt
+            if p in ("/api/reg", "/api/locations", "/api/connections"):
+                return valid
+            return False
+        return p == "/api/register"  # prüft das Token selbst
+
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         p = u.path
+        if self.via_tunnel() and not self.public_allowed("GET", p, q.get("token")):
+            return self.send_error(404)
         try:
             if p in ("/", "/index.html"):
                 return self.send_file("board.html")
@@ -1009,6 +1138,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = urllib.parse.urlparse(self.path).path
+        if self.via_tunnel() and not self.public_allowed("POST", p, None):
+            return self.send_error(404)
         body = self.read_body()
         if p == "/api/timing":
             with _lock:
@@ -1136,7 +1267,8 @@ def settings_info():
     cards = [dict(v, code=k, fixed=k not in own) for k, v in sorted(all_cards().items(), key=lambda kv: (kv[1].get("name") or "").lower())]
     return {"settings": {k: c.get(k) for k in sorted(EDITABLE)}, "defaults": {k: DEFAULTS[k] for k in sorted(EDITABLE)},
             "cards": cards, "key": key_info(), "version": version_text(), "demo": DEMO,
-            "pin": bool(c.get("settings_pin")), "reader": dict(_reader), "base_url": base_url()}
+            "pin": bool(c.get("settings_pin")), "reader": dict(_reader), "base_url": base_url(),
+            "tunnel": {k: v for k, v in _tunnel.items() if k != "proc"}}
 
 
 def main():
@@ -1145,6 +1277,7 @@ def main():
     threading.Thread(target=prefetch_loop, daemon=True).start()
     threading.Thread(target=live_loop, daemon=True).start()
     start_nfc()
+    start_tunnel()
     print(f"Abfahrtstafel v{version_text()} läuft auf http://127.0.0.1:{port}/   Einstellungen: /einstellungen"
           f"{'  [DEMO]' if DEMO else ''}")
     if "--open" in sys.argv:
